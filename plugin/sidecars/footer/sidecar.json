@@ -1,0 +1,7 @@
+{
+  "command": "node",
+  "args": ["../../dist/footer.mjs"],
+  "restart_policy": "always",
+  "display_name": "Review Desk",
+  "description": "Adds the Review Desk controls to the Antigravity desktop composer."
+}

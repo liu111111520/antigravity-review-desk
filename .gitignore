@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+.release-check/
+.env
+.env.*
+plugin/dist/
+review-desk.zip
+review-desk.zip.sha256

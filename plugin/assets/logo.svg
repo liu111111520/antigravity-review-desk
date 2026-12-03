@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="rd-bg" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B6EF6"/>
+      <stop offset="55%" stop-color="#6B5CE7"/>
+      <stop offset="100%" stop-color="#1E8E6E"/>
+    </linearGradient>
+    <linearGradient id="rd-spark" x1="40" y1="32" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#DCE8FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="13" y="13" width="102" height="102" rx="26" fill="url(#rd-bg)"/>
+  <rect x="14.5" y="14.5" width="99" height="99" rx="24.5" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+  <path d="M58 31C59.8 47.2 66.8 54.2 83 56C66.8 57.8 59.8 64.8 58 81C56.2 64.8 49.2 57.8 33 56C49.2 54.2 56.2 47.2 58 31Z" fill="url(#rd-spark)"/>
+  <path d="M84 68C85 76.2 88.8 80 97 81C88.8 82 85 85.8 84 94C83 85.8 79.2 82 71 81C79.2 80 83 76.2 84 68Z" fill="#A6F4C5"/>
+</svg>

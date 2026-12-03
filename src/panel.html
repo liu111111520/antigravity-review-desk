@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review Desk</title>
+  <style>/* STYLES */</style>
+</head>
+<body>
+  <main>
+    <header class="heading">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">✦</span>
+        <h1 id="app-title">Review Desk</h1>
+      </div>
+      <div class="header-meta">
+        <span class="save-badge" id="save-badge" hidden>Saved</span>
+        <span class="status" id="connection">Connecting</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Review Desk Views" style="--tab-index: 0">
+      <span class="tab-pill" aria-hidden="true"></span>
+      <button class="tab" id="tab-settings" type="button" role="tab" aria-selected="true" aria-controls="panel-settings">Settings</button>
+      <button class="tab" id="tab-review" type="button" role="tab" aria-selected="false" aria-controls="panel-review">Single Review</button>
+    </nav>
+
+    <section class="view" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
+      <fieldset id="settings-controls" disabled>
+        <div class="card switch-row">
+          <span class="card-title" id="lbl-auto-review">Auto Review</span>
+          <button class="toggle" id="setting-enabled" type="button" role="switch" aria-checked="false" aria-label="Auto Review">
+            <span class="toggle-knob" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="card stack">
+          <div class="card-header">
+            <span class="card-title" id="lbl-language">Language</span>
+          </div>
+          <div class="seg" id="setting-lang-seg" style="--seg-count: 2; --seg-index: 0">
+            <span class="seg-pill" aria-hidden="true"></span>
+            <label class="seg-item">
+              <input type="radio" name="setting-lang" value="en" checked>
+              <span>English</span>
+            </label>
+            <label class="seg-item">
+              <input type="radio" name="setting-lang" value="zh-CN">
+              <span>简体中文</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-header">
+            <span class="card-title" id="lbl-provider">Reviewer</span>
+          </div>
+          <div class="seg" id="setting-provider-seg" style="--seg-count: 2; --seg-index: 0">
+            <span class="seg-pill" aria-hidden="true"></span>
+            <label class="seg-item">
+              <input type="radio" name="setting-provider" value="claude" checked>
+              <span>Claude</span>
+            </label>
+            <label class="seg-item">
+              <input type="radio" name="setting-provider" value="gemini">
+              <span>Gemini</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-header">
+            <span class="card-title" id="lbl-default-model">Model</span>
+            <button class="icon-btn" id="refresh-models" type="button" aria-label="Refresh models" title="Refresh models">
+              <span class="refresh-glyph" aria-hidden="true">↻</span>
+            </button>
+          </div>
+          <div class="seg" id="setting-model-seg" style="--seg-count: 2; --seg-index: 0"></div>
+        </div>
+
+        <div class="card stack effort-card" id="setting-effort-card" data-effort="medium">
+          <div class="card-header">
+            <label class="card-title" id="lbl-setting-effort" for="setting-effort">Thinking</label>
+            <output class="badge" id="setting-effort-badge" for="setting-effort">Med</output>
+          </div>
+          <div class="slider-wrap" style="--progress: 50%">
+            <div class="slider-track" aria-hidden="true">
+              <div class="slider-fill"></div>
+              <div class="slider-dots" id="setting-effort-dots"></div>
+            </div>
+            <input id="setting-effort" type="range" min="0" max="2" step="1" value="1" aria-valuetext="Med">
+          </div>
+          <div class="ticks" id="setting-effort-ticks" role="group" aria-label="Thinking"></div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-header">
+            <label class="card-title" id="lbl-rounds" for="setting-rounds">Max Rounds</label>
+            <output class="badge" id="setting-rounds-badge" for="setting-rounds">4 rounds</output>
+          </div>
+          <div class="slider-wrap rounds-wrap" id="rounds-wrap" style="--progress: 42.86%">
+            <div class="slider-track" aria-hidden="true">
+              <div class="slider-fill"></div>
+            </div>
+            <input id="setting-rounds" type="range" min="1" max="8" step="1" value="4" aria-valuetext="4 rounds">
+          </div>
+          <div class="round-steps" id="round-steps" role="group" aria-label="Max Rounds">
+            <button type="button" class="step-btn" data-round="1">1</button>
+            <button type="button" class="step-btn" data-round="2">2</button>
+            <button type="button" class="step-btn" data-round="3">3</button>
+            <button type="button" class="step-btn" data-round="4">4</button>
+            <button type="button" class="step-btn" data-round="5">5</button>
+            <button type="button" class="step-btn" data-round="6">6</button>
+            <button type="button" class="step-btn" data-round="7">7</button>
+            <button type="button" class="step-btn" data-round="8">8</button>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-header">
+            <span class="card-title" id="lbl-saved-focus">Saved Focus</span>
+            <button class="text-btn" id="clear-history" type="button" hidden>Clear</button>
+          </div>
+          <div class="history-chips" id="history-chips"></div>
+          <p class="empty-hint" id="history-empty">No saved phrases</p>
+        </div>
+      </fieldset>
+      <div class="feedback" id="settings-feedback" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <section class="view" id="panel-review" role="tabpanel" aria-labelledby="tab-review" hidden>
+      <form id="review-form">
+        <fieldset id="review-controls" disabled>
+          <div class="row">
+            <label><span id="lbl-review-model">Model</span>
+              <select id="model"></select>
+            </label>
+            <label><span id="lbl-review-effort">Thinking</span>
+              <select id="effort"></select>
+            </label>
+          </div>
+          <label><span id="lbl-review-focus">Focus</span>
+            <textarea id="focus" rows="2" maxlength="600" placeholder="Add focus…"></textarea>
+          </label>
+          <details>
+            <summary id="lbl-route-summary">Route</summary>
+            <label class="backend"><span id="lbl-route">Backend</span>
+              <select id="route">
+                <option id="opt-route-app" value="app">Desktop · Swarm</option>
+                <option id="opt-route-cli" value="cli">Official agy CLI</option>
+              </select>
+            </label>
+          </details>
+          <button class="primary-btn" id="submit" type="submit">Request Review</button>
+        </fieldset>
+      </form>
+      <div class="feedback" id="feedback" role="status" aria-live="polite" hidden></div>
+      <section class="report" id="report" aria-labelledby="verdict" hidden>
+        <div class="result-header">
+          <h2 id="verdict"></h2>
+          <span class="result-model" id="result-model"></span>
+        </div>
+        <p id="result-summary"></p>
+        <ol id="findings"></ol>
+        <p class="note" id="result-source"></p>
+      </section>
+    </section>
+  </main>
+  <script>/* SCRIPT */</script>
+</body>
+</html>

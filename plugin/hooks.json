@@ -1,0 +1,11 @@
+{
+  "review-desk-auto-review": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node dist/hook.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "review-desk",
+  "displayName": "Review Desk",
+  "version": "0.6.1",
+  "logo": "assets/logo.svg",
+  "description": "Automatic Claude & Gemini peer review for Antigravity with bilingual UI, live model sync, and configurable review rounds.",
+  "suggestedPrompts": ["Open the Review Desk settings and review panel."]
+}
