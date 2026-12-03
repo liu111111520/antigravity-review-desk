@@ -14,36 +14,25 @@ Install the [Antigravity desktop app](https://antigravity.google/download), the 
 
 ### 2. Extract and install
 
-Open a terminal in the directory containing the ZIP and run the commands for your platform. The directory passed to `agy plugin install` should contain `plugin.json` at its root.
+Fully quit Antigravity. Open a terminal in the directory containing the ZIP and run the commands for your platform. The installer runs the official `agy plugin install` command and enables the Review Desk composer footer automatically.
 
 **Windows (PowerShell)**
 
 ```powershell
 Expand-Archive .\review-desk.zip .\review-desk
-agy plugin install .\review-desk
+node .\review-desk\install.mjs
 ```
 
 **macOS / Linux**
 
 ```bash
 unzip review-desk.zip -d review-desk
-agy plugin install ./review-desk
+node ./review-desk/install.mjs
 ```
 
-### 3. Open Review Desk
+### 3. Launch Antigravity with the composer footer
 
-Fully quit and reopen Antigravity. Confirm **Review Desk** is enabled in **Plugins → Installed**. Open it from the sidebar for global settings or from **Chat side panel → + → Plugins → Review Desk** for a one-off review.
-
-<details>
-<summary>Optional: add the Review Desk controls to the composer footer</summary>
-
-Run the following command from the same directory and restart Antigravity.
-
-| Windows (PowerShell) | macOS / Linux |
-| --- | --- |
-| `node .\review-desk\enable-footer.mjs` | `node ./review-desk/enable-footer.mjs` |
-
-The footer uses the local desktop debugging connection, as [agy-capsule](https://github.com/Lumidarin/agy-capsule) does. If the controls are still missing after enabling the sidecar, fully quit the app and launch it with the loopback flags below. Adjust the executable path to match your installation.
+The composer footer uses Antigravity’s local debugging connection. If you already launch Antigravity with that connection enabled, continue using your existing launcher. Otherwise, start the desktop app using the loopback flags below each time you want the footer available. Adjust the executable path to match your installation.
 
 **Windows (PowerShell)**
 
@@ -63,8 +52,7 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 ./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-The settings panel and automatic review hook also work through Antigravity’s plugin interfaces when the footer is unavailable. Desktop layout changes can affect the footer. [Antigravity plugin documentation](https://antigravity.google/docs/plugins) · [Sidecar documentation](https://antigravity.google/docs/sidecars)
-</details>
+Open a task chat and look for **Claude Review** or **Gemini Review** beside the native review mode selector. Use the footer to toggle Auto Review, set thinking, and enter a focus. The sidebar provides global defaults and one-off review. [Antigravity Sidecars](https://antigravity.google/docs/sidecars)
 
 ## Use it
 

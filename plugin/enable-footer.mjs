@@ -35,7 +35,7 @@ try {
       await rm(temporary, { force: true });
     }
   }
-  console.log("Review Desk footer enabled. Restart Antigravity to apply the change.");
+  console.log("Review Desk footer enabled. Fully quit Antigravity, then start it using the desktop launch instructions in the README.");
 } catch (error) {
   const message = error.code === "ENOENT" ? "Install Review Desk with agy plugin install first." : error.message;
   console.error(`Review Desk setup: ${message}`);

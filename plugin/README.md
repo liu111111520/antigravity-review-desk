@@ -3,8 +3,8 @@
 [English](https://github.com/liu111111520/antigravity-review-desk#readme) · [简体中文](https://github.com/liu111111520/antigravity-review-desk/blob/main/README.zh-CN.md)
 
 1. Extract this release so that `plugin.json` is at the root of the extracted directory.
-2. With Node.js 22+ and the official Antigravity CLI on PATH, run `agy plugin install ./review-desk`.
-3. For the desktop composer control, run `node ./review-desk/enable-footer.mjs` and restart Antigravity. Follow the linked guide if your desktop app needs its local debugging connection enabled.
-4. In Review Desk settings, pick the reviewer, thinking level, and round limit. Turn on **Auto Review** and send a task.
+2. Fully quit Antigravity. With Node.js 22+ and the official Antigravity CLI on PATH, run `node ./review-desk/install.mjs`. This installs Review Desk and enables its composer footer.
+3. Start Antigravity using the desktop launch instructions in the linked guide. Open a task chat and check for the Review Desk controls next to the native review mode selector.
+4. Choose the reviewer in Review Desk settings. Use the footer switch to turn on **Auto Review** and send a task.
 
 The Antigravity sidebar also provides settings and a single-review tab. See `dist/THIRD-PARTY-NOTICES.txt` for bundled dependency licenses.

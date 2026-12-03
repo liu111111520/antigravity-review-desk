@@ -14,36 +14,25 @@
 
 ### 2. 解压并安装
 
-在 ZIP 所在文件夹打开终端，运行对应的命令。传给 `agy plugin install` 的目录应直接包含 `plugin.json`。
+完全退出 Antigravity，在 ZIP 所在文件夹打开终端，运行对应命令。安装程序会调用官方 `agy plugin install` 安装插件，并自动启用输入框底栏。
 
 **Windows（PowerShell）**
 
 ```powershell
 Expand-Archive .\review-desk.zip .\review-desk
-agy plugin install .\review-desk
+node .\review-desk\install.mjs
 ```
 
 **macOS / Linux**
 
 ```bash
 unzip review-desk.zip -d review-desk
-agy plugin install ./review-desk
+node ./review-desk/install.mjs
 ```
 
-### 3. 打开 Review Desk
+### 3. 启动 Antigravity 并确认底栏
 
-完全退出并重新打开 Antigravity。在 **插件 → 已安装** 确认 **Review Desk** 已启用。点击左侧栏的 Review Desk 打开全局设置，或从 **任务侧栏 → + → 插件 → Review Desk** 发起单次审查。
-
-<details>
-<summary>可选：把 Review Desk 控件显示在输入框底栏</summary>
-
-在同一文件夹运行对应命令，然后重启 Antigravity。
-
-| Windows（PowerShell） | macOS / Linux |
-| --- | --- |
-| `node .\review-desk\enable-footer.mjs` | `node ./review-desk/enable-footer.mjs` |
-
-底栏和 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 一样使用 Antigravity 的本机调试连接。若启用 Sidecar 后仍看不到控件，完全退出 Antigravity，再通过下方命令以回环地址启动。按实际安装位置调整程序路径。
+输入框底栏依赖 Antigravity 的本机调试连接。如果你已有启用了该连接的启动方式，继续使用即可。否则，使用底栏时请用下面的命令从回环地址启动桌面应用。按实际安装位置调整程序路径。
 
 **Windows（PowerShell）**
 
@@ -63,8 +52,7 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 ./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-如果 Antigravity 更新影响底栏显示，仍可通过原生插件面板设置自动复审，已启用的 Hook 通过 Antigravity 运行。[Antigravity 插件文档](https://antigravity.google/docs/plugins) · [Sidecar 文档](https://antigravity.google/docs/sidecars)
-</details>
+打开任务对话，在原生审查模式旁确认出现 **Claude 复审**或 **Gemini 复审**。日常从底栏打开自动复审、选择思考强度和填写重点；侧栏用于全局设置和单次审查。[Antigravity Sidecar 文档](https://antigravity.google/docs/sidecars)
 
 ## 使用
 

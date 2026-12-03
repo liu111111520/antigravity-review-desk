@@ -9,7 +9,8 @@ const archive = new URL("../review-desk.zip", import.meta.url);
 const required = [
   "plugin.json", "mcp_config.json", "hooks.json", "sidecars/footer/sidecar.json",
   "skills/review-desk-auto-review/SKILL.md", "dist/server.mjs", "dist/panel.html",
-  "dist/footer.mjs", "dist/footer-widget.js", "dist/hook.mjs", "dist/THIRD-PARTY-NOTICES.txt", "enable-footer.mjs",
+  "dist/footer.mjs", "dist/footer-widget.js", "dist/hook.mjs", "dist/THIRD-PARTY-NOTICES.txt",
+  "install.mjs", "enable-footer.mjs",
 ];
 
 async function collect(directory, prefix = "") {
