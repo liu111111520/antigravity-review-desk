@@ -1,27 +1,49 @@
 # Review Desk for Antigravity
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Download the Antigravity plugin](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
+[English](README.md) · [简体中文](README.zh-CN.md) · [Install](#install) · [Download ZIP](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
 
-**Review Desk is a Google Antigravity plugin for automatic peer review with Claude or Gemini.** The primary agent completes and validates your task. A separate, read-only reviewer checks the result through native Antigravity Swarm. The primary agent addresses verified findings and sends the revision back for review.
+**An Antigravity plugin that lets you choose Claude or Gemini as your reviewer.** For either model family, choose the specific model and thinking level independently of the primary agent. The primary agent completes the task, then uses native Antigravity Swarm to request a read-only review, address verified findings, and send the revision back for another round.
 
-![Animated demo of the real Review Desk controls: enable review, open the footer, choose a Claude model, adjust thinking, and enter a focus](docs/media/review-desk-demo.gif)
+![Review Desk demo: enable Auto Review, switch the reviewer from Claude to Gemini in Settings, then select Gemini Hydrogen, adjust thinking, and add a review focus](docs/media/review-desk-demo.gif)
 
 ## Install
 
-Requirements: Google Antigravity **App**, the official Antigravity CLI (`agy`), and Node.js **22 or newer** on your PATH. Download **review-desk.zip** from [Releases](https://github.com/liu111111520/antigravity-review-desk/releases/latest).
+### 1. Download the plugin
+
+Install the [Antigravity desktop app](https://antigravity.google/download), the [official Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli), and Node.js 22 or newer. Check that `node --version` and `agy --version` work in your terminal. Download the ready-to-install [review-desk.zip](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip).
+
+### 2. Extract and install
+
+Open a terminal in the directory containing the ZIP and run the commands for your platform. The directory passed to `agy plugin install` should contain `plugin.json` at its root.
+
+**Windows (PowerShell)**
+
+```powershell
+Expand-Archive .\review-desk.zip .\review-desk
+agy plugin install .\review-desk
+```
+
+**macOS / Linux**
+
+```bash
+unzip review-desk.zip -d review-desk
+agy plugin install ./review-desk
+```
+
+### 3. Open Review Desk
+
+Fully quit and reopen Antigravity. Confirm **Review Desk** is enabled in **Plugins → Installed**. Open it from the sidebar for global settings or from **Chat side panel → + → Plugins → Review Desk** for a one-off review.
+
+<details>
+<summary>Optional: add the Review Desk controls to the composer footer</summary>
+
+Run the following command from the same directory and restart Antigravity.
 
 | Windows (PowerShell) | macOS / Linux |
 | --- | --- |
-| `Expand-Archive .\review-desk.zip .\review-desk` | `unzip review-desk.zip -d review-desk` |
-| `agy plugin install .\review-desk` | `agy plugin install ./review-desk` |
 | `node .\review-desk\enable-footer.mjs` | `node ./review-desk/enable-footer.mjs` |
 
-Fully quit and reopen Antigravity. In **Plugins → Installed**, confirm that **Review Desk** is enabled. Open it from the sidebar for global settings or from **Chat side panel → + → Plugins → Review Desk** for settings and one-off reviews.
-
-<details>
-<summary>Enable the composer footer on a fresh desktop install</summary>
-
-The footer uses Antigravity’s local desktop debugging connection, like [agy-capsule](https://github.com/Lumidarin/agy-capsule). The setup script enables the Review Desk sidecar. If the footer is missing, fully quit the app and launch it with these loopback-only flags. Adjust the executable path for your installation.
+The footer uses the local desktop debugging connection, as [agy-capsule](https://github.com/Lumidarin/agy-capsule) does. If the controls are still missing after enabling the sidecar, fully quit the app and launch it with the loopback flags below. Adjust the executable path to match your installation.
 
 **Windows (PowerShell)**
 
@@ -35,10 +57,10 @@ The footer uses Antigravity’s local desktop debugging connection, like [agy-ca
 open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-**Linux**
+**Linux (from the extracted Antigravity app directory)**
 
 ```bash
-antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
+./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
 The settings panel and automatic review hook also work through Antigravity’s plugin interfaces when the footer is unavailable. Desktop layout changes can affect the footer. [Antigravity plugin documentation](https://antigravity.google/docs/plugins) · [Sidecar documentation](https://antigravity.google/docs/sidecars)
@@ -52,9 +74,15 @@ The settings panel and automatic review hook also work through Antigravity’s p
 
 Desktop reviews use the models available under your current Antigravity sign-in. Choose **Single Review** in a chat's side pane when you want a one-off check. [Antigravity Swarm documentation](https://antigravity.google/docs/swarm)
 
-![English Review Desk footer in dark mode, with Claude Opus, high thinking, and a short review focus](docs/media/review-desk-en.png)
+![English settings with Gemini selected as reviewer and the Gemini Hydrogen footer showing a high thinking level and review focus](docs/media/review-desk-en.png)
 
-The images render the shipped footer widget in a sample composer with synthetic text.
+The demo and settings screenshot use the shipped Review Desk interface with a sample task.
+
+## Real Antigravity review log
+
+This is from a previous two-round collaboration in Antigravity. The task was to distinguish empty input from the valid integer zero. The Swarm board shows the same Claude Sonnet reviewer asking for a change in **#2**, then approving Gemini’s revision in **#4**. The crop removes request IDs, timestamps, and unrelated conversations.
+
+![Original Antigravity Swarm excerpts showing review posts #2 and #4: round one requests changes, round two approves, and Members identifies Claude Sonnet 5.5 Low](docs/media/swarm-review-log.png)
 
 ## Build from source
 

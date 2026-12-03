@@ -1,27 +1,49 @@
 # Review Desk · Antigravity 插件
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [下载 Antigravity 插件](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
+[English](README.md) · [简体中文](README.zh-CN.md) · [安装步骤](#安装) · [下载插件 ZIP](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
 
-**Review Desk 是 Google Antigravity 的自动复审插件，支持 Claude 和 Gemini 审查员。** 主模型完成任务和验证后，通过 Antigravity 原生 Swarm 把结果交给独立的只读审查员，再核实并处理问题，将修订版送回同一审查员复查。
+**Review Desk 是 Antigravity 的自动复审插件，Claude 和 Gemini 都可以担任审查员。** 两个系列都支持单独选择型号和思考强度。主模型完成任务后，通过 Antigravity 原生 Swarm 请独立的只读审查员检查结果，再核实建议、修改并交回同一审查员复查。
 
-![Review Desk 操作动图：开启自动复审，打开底栏，选择 Claude 型号、调整思考强度并输入审查重点](docs/media/review-desk-demo.gif)
+![Review Desk 操作动图：开启自动复审，在设置中从 Claude 切到 Gemini，然后选择 Gemini Hydrogen、调整思考强度并填写重点](docs/media/review-desk-demo.gif)
 
 ## 安装
 
-需要 Google Antigravity **桌面版**、官方 CLI（`agy`）和 Node.js **22 或更新版本**，且命令已在 PATH 中。从 [Releases](https://github.com/liu111111520/antigravity-review-desk/releases/latest) 下载 **review-desk.zip**。
+### 1. 下载插件
+
+准备好 [Antigravity 桌面版](https://antigravity.google/download)、[官方 CLI](https://antigravity.google/docs/getting-started/?tab=cli) 和 Node.js 22 或更新版本。先在终端确认 `node --version` 和 `agy --version` 可以运行，再下载预打包的 [review-desk.zip](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)。
+
+### 2. 解压并安装
+
+在 ZIP 所在文件夹打开终端，运行对应的命令。传给 `agy plugin install` 的目录应直接包含 `plugin.json`。
+
+**Windows（PowerShell）**
+
+```powershell
+Expand-Archive .\review-desk.zip .\review-desk
+agy plugin install .\review-desk
+```
+
+**macOS / Linux**
+
+```bash
+unzip review-desk.zip -d review-desk
+agy plugin install ./review-desk
+```
+
+### 3. 打开 Review Desk
+
+完全退出并重新打开 Antigravity。在 **插件 → 已安装** 确认 **Review Desk** 已启用。点击左侧栏的 Review Desk 打开全局设置，或从 **任务侧栏 → + → 插件 → Review Desk** 发起单次审查。
+
+<details>
+<summary>可选：把 Review Desk 控件显示在输入框底栏</summary>
+
+在同一文件夹运行对应命令，然后重启 Antigravity。
 
 | Windows（PowerShell） | macOS / Linux |
 | --- | --- |
-| `Expand-Archive .\review-desk.zip .\review-desk` | `unzip review-desk.zip -d review-desk` |
-| `agy plugin install .\review-desk` | `agy plugin install ./review-desk` |
 | `node .\review-desk\enable-footer.mjs` | `node ./review-desk/enable-footer.mjs` |
 
-完全退出并重新打开 Antigravity。在 **插件 → 已安装** 中确认 **Review Desk** 已启用。左侧栏可打开全局设置，任务对话也可通过 **侧栏 → + → 插件 → Review Desk** 打开设置或发起单次审查。
-
-<details>
-<summary>在新电脑上启用输入框底栏</summary>
-
-底栏与 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 一样使用 Antigravity 的本机调试连接。安装步骤中的脚本负责启用 Review Desk 的 Sidecar。如果底栏未出现，完全退出 Antigravity，通过下方命令以回环地址启动。按实际安装位置调整程序路径。
+底栏和 [agy-capsule](https://github.com/Lumidarin/agy-capsule) 一样使用 Antigravity 的本机调试连接。若启用 Sidecar 后仍看不到控件，完全退出 Antigravity，再通过下方命令以回环地址启动。按实际安装位置调整程序路径。
 
 **Windows（PowerShell）**
 
@@ -35,10 +57,10 @@
 open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-**Linux**
+**Linux（在 Antigravity 桌面程序的解压目录中）**
 
 ```bash
-antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
+./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
 如果 Antigravity 更新影响底栏显示，仍可通过原生插件面板设置自动复审，已启用的 Hook 通过 Antigravity 运行。[Antigravity 插件文档](https://antigravity.google/docs/plugins) · [Sidecar 文档](https://antigravity.google/docs/sidecars)
@@ -52,9 +74,15 @@ antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 
 桌面模式使用当前 Antigravity 登录账号的模型与额度。只想手动审一次时，在任务侧栏切换到 **单次审查**。[Antigravity Swarm 文档](https://antigravity.google/docs/swarm)
 
-![简体中文浅色界面：自动复审开关、Claude 型号、思考强度和审查重点](docs/media/review-desk-zh.png)
+![简体中文设置和底栏：Claude 与 Gemini 可切换，当前选择 Claude Sonnet 并填写了审查重点](docs/media/review-desk-zh.png)
 
-图片在示例输入框中运行发布版底栏组件，任务文字为演示数据。
+上方动图和界面截图使用发布版 Review Desk 控件，任务文字为演示数据。
+
+## 真实 Antigravity 复审日志
+
+这次真实的双轮协作要区分空字符串和合法的整数 0。Swarm 看板 **#2** 是 Claude Sonnet 的首轮审查，指出初稿混淆了两个输入。Gemini 修订后，同一位审查员在 **#4** 确认通过。截图裁掉了请求 ID、时间和无关对话。
+
+![Antigravity 原生 Swarm 看板原图节选，首轮要求修改，第二轮通过，成员列表显示 Claude Sonnet 5.5 低强度](docs/media/swarm-review-log.png)
 
 ## 从源码构建
 
