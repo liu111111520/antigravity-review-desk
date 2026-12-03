@@ -66,6 +66,24 @@ Desktop reviews use the models available under your current Antigravity sign-in.
 
 The demo and settings screenshot use the shipped Review Desk interface with a sample task.
 
+## Quantified comparison: Review Off vs Gemini Review
+
+Paired blind benchmark using **Gemini 4 Hydrogen (Low)** as the fast primary model (`14.0s` avg initial generation) across **6 realistic engineering and security tasks (36 assertions total: 12 happy-path + 24 hidden security/edge invariants)**. **Gemini 4 Carbon (High)** performed up to 2 blind review rounds in Antigravity Swarm without access to hidden tests, and the primary model applied verified fixes with a happy-path check.
+
+![Quantified benchmark comparing Review Off vs Gemini 4 Carbon High across 6 engineering tasks and 36 assertions](docs/media/review-comparison.svg)
+
+| Metric | Review Off | Gemini 4 Carbon (High) | Delta |
+| --- | --- | --- | --- |
+| Overall assertions passed | 32 / 36 (88.9%) | **34 / 36 (94.4%)** | **+5.6% (+2)** |
+| Hidden security & edge invariants | 20 / 24 (83.3%) | **22 / 24 (91.7%)** | **+8.3% (+2)** |
+| Full-task pass rate (all 6/6) | 3 / 6 (50.0%) | **5 / 6 (83.3%)** | **+33.3% (+2 tasks)** |
+| Happy-path retention | 12 / 12 (100.0%) | **12 / 12 (100.0%)** | **0 regressions** |
+| Avg review rounds | — | **1.83** | — |
+| Avg extra time per task (review + fix) | — | **+215.2s** | batched 2-round Swarm |
+
+- **Where peer review made the difference**: rescued URL-encoded path traversal (`%2e%2e%2f`) & NUL-byte bypasses in `tenant-path-guard` (`5/6 → 6/6`), added `Retry-After` seconds/HTTP-date + invalid fallback & immediate `AbortSignal` racing in `http-retry` (`5/6 → 6/6`), and caught extra security hardening issues (`//evil.com` dummy-base URL bypass & balanced-parenthesis link truncation in `safe-comment-html`; `iat` validation & base64url trailing-bit malleability in `session-token-fix`) with **zero regressions**. On `config-store`, review added prototype pollution and `Object.freeze` guards (`4/6 → 4/6`).
+- **Methodology & Claude follow-up**: Both arms started from the exact same saved baseline implementations. The `Claude Opus 5.5 (High)` arm (`claude-opus-5-5-high`) will be benchmarked against the same saved baselines once the account's Claude 5h quota resets.
+
 ## Real Antigravity review log
 
 These are full-resolution screenshots from the Antigravity task that added language switching, Claude and Gemini reviewer selection, and live model updates to Review Desk.

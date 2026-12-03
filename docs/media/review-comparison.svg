@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" width="880" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">Review Desk Quantified Comparison: Review Off vs Gemini 4 Carbon High</title>
+  <desc id="desc">Paired blind benchmark across 6 TypeScript/Node engineering and security tasks (36 assertions total) comparing Review Off (32/36 assertions, 3/6 full tasks) against Gemini 4 Carbon High peer review (34/36 assertions, 5/6 full tasks, zero happy-path regressions).</desc>
+  <style>
+    .font { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .h1 { font-size: 20px; font-weight: 700; fill: #f0f6fc; }
+    .sub { font-size: 12.5px; fill: #8b949e; }
+    .sec { font-size: 13px; font-weight: 600; fill: #c9d1d9; letter-spacing: 0.02em; }
+    .lbl { font-size: 12.5px; font-weight: 600; fill: #e6edf3; }
+    .muted { font-size: 11.5px; fill: #8b949e; }
+    .val-off { font-size: 11.5px; font-weight: 600; fill: #9ca3af; }
+    .val-gem { font-size: 11.5px; font-weight: 700; fill: #79c0ff; }
+    .delta-up { font-size: 11.5px; font-weight: 700; fill: #3fb950; }
+    .delta-eq { font-size: 11.5px; font-weight: 600; fill: #8b949e; }
+    .foot { font-size: 11px; fill: #8b949e; }
+  </style>
+
+  <!-- Outer Card -->
+  <rect x="4" y="4" width="872" height="552" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="font h1">Review Desk · Quantified Comparison</text>
+  <text x="28" y="59" class="font sub">Review Off vs Gemini 4 Carbon (High) · Primary: gemini-4-hydrogen-low · 6 tasks, 36 assertions</text>
+
+  <!-- Quota Badge -->
+  <rect x="614" y="22" width="238" height="26" rx="13" fill="#2b2109" stroke="#9e6a03" stroke-width="1"/>
+  <circle cx="628" cy="35" r="4" fill="#d29922"/>
+  <text x="639" y="39" class="font muted" style="fill:#e3b341;font-weight:600;">Claude Opus 5.5 High: pending quota</text>
+
+  <!-- Legend -->
+  <rect x="28" y="75" width="12" height="12" rx="3" fill="#6e7681"/>
+  <text x="46" y="85" class="font muted">Review Off (Single Pass)</text>
+  <rect x="198" y="75" width="12" height="12" rx="3" fill="#3b82f6"/>
+  <text x="216" y="85" class="font muted" style="fill:#79c0ff;">Gemini 4 Carbon (High) Peer Review</text>
+
+  <line x1="28" y1="98" x2="852" y2="98" stroke="#21262d" stroke-width="1"/>
+
+  <!-- Left Panel: Summary Metrics -->
+  <rect x="24" y="112" width="420" height="390" rx="10" fill="#161b22" stroke="#21262d" stroke-width="1"/>
+  <text x="40" y="138" class="font sec">PASS RATE &amp; DEFECT RESCUE METRICS</text>
+
+  <!-- Metric 1: Overall Assertions -->
+  <text x="40" y="170" class="font lbl">Overall Assertions (36)</text>
+  <text x="352" y="170" class="font delta-up">+5.6% (+2)</text>
+  <rect x="40" y="180" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="180" width="257.8" height="14" rx="4" fill="#6e7681"/>
+  <text x="338" y="191" class="mono val-off">32/36 (88.9%)</text>
+  <rect x="40" y="199" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="199" width="273.9" height="14" rx="4" fill="#3b82f6"/>
+  <text x="338" y="210" class="mono val-gem">34/36 (94.4%)</text>
+
+  <!-- Metric 2: Hidden Security and Edge -->
+  <text x="40" y="252" class="font lbl">Hidden Security &amp; Edge (24)</text>
+  <text x="352" y="252" class="font delta-up">+8.3% (+2)</text>
+  <rect x="40" y="262" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="262" width="241.7" height="14" rx="4" fill="#6e7681"/>
+  <text x="338" y="273" class="mono val-off">20/24 (83.3%)</text>
+  <rect x="40" y="281" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="281" width="265.8" height="14" rx="4" fill="#3b82f6"/>
+  <text x="338" y="292" class="mono val-gem">22/24 (91.7%)</text>
+
+  <!-- Metric 3: Full-Task Pass Rate -->
+  <text x="40" y="334" class="font lbl">Full-Task Pass Rate (6/6 assertions)</text>
+  <text x="352" y="334" class="font delta-up">+33.3% (+2)</text>
+  <rect x="40" y="344" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="344" width="145.0" height="14" rx="4" fill="#6e7681"/>
+  <text x="338" y="355" class="mono val-off">3/6  (50.0%)</text>
+  <rect x="40" y="363" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="363" width="241.7" height="14" rx="4" fill="#2ea043"/>
+  <text x="338" y="374" class="mono val-gem" style="fill:#3fb950;">5/6  (83.3%)</text>
+
+  <!-- Metric 4: Happy-Path Retention -->
+  <text x="40" y="416" class="font lbl">Happy-Path Retention (12)</text>
+  <text x="348" y="416" class="font val-gem">0 regressions</text>
+  <rect x="40" y="426" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="426" width="290.0" height="14" rx="4" fill="#6e7681"/>
+  <text x="338" y="437" class="mono val-off">12/12 (100%)</text>
+  <rect x="40" y="445" width="290" height="14" rx="4" fill="#21262d"/>
+  <rect x="40" y="445" width="290.0" height="14" rx="4" fill="#3b82f6"/>
+  <text x="338" y="456" class="mono val-gem">12/12 (100%)</text>
+
+  <!-- Cost Box inside Left Panel -->
+  <text x="40" y="486" class="font muted">Avg Review Rounds: 1.83   ·   Avg Primary Gen: 14.0s   ·   Avg Review+Fix: +215.2s</text>
+
+  <!-- Right Panel: Per-Task Breakdown -->
+  <rect x="458" y="112" width="398" height="390" rx="10" fill="#161b22" stroke="#21262d" stroke-width="1"/>
+  <text x="476" y="138" class="font sec">PER-TASK BREAKDOWN (OUT OF 6 ASSERTIONS)</text>
+
+  <!-- Task 1: tenant-path-guard -->
+  <text x="476" y="169" class="mono lbl">tenant-path-guard</text>
+  <rect x="758" y="155" width="84" height="20" rx="10" fill="#122d1b" stroke="#2ea043" stroke-width="1"/>
+  <text x="800" y="169" text-anchor="middle" class="font delta-up">+1 rescued</text>
+  <rect x="476" y="177" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="177" width="125" height="7" rx="3" fill="#6e7681"/>
+  <rect x="476" y="187" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="187" width="150" height="7" rx="3" fill="#3fb950"/>
+  <text x="638" y="191" class="mono val-gem" style="fill:#3fb950;">5/6 → 6/6</text>
+
+  <!-- Task 2: http-retry -->
+  <text x="476" y="226" class="mono lbl">http-retry</text>
+  <rect x="758" y="212" width="84" height="20" rx="10" fill="#122d1b" stroke="#2ea043" stroke-width="1"/>
+  <text x="800" y="226" text-anchor="middle" class="font delta-up">+1 rescued</text>
+  <rect x="476" y="234" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="234" width="125" height="7" rx="3" fill="#6e7681"/>
+  <rect x="476" y="244" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="244" width="150" height="7" rx="3" fill="#3fb950"/>
+  <text x="638" y="248" class="mono val-gem" style="fill:#3fb950;">5/6 → 6/6</text>
+
+  <!-- Task 3: config-store -->
+  <text x="476" y="283" class="mono lbl">config-store</text>
+  <rect x="758" y="269" width="84" height="20" rx="10" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+  <text x="800" y="283" text-anchor="middle" class="font delta-eq">4/6 tie</text>
+  <rect x="476" y="291" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="291" width="100" height="7" rx="3" fill="#6e7681"/>
+  <rect x="476" y="301" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="301" width="100" height="7" rx="3" fill="#3b82f6"/>
+  <text x="638" y="305" class="mono val-off">4/6 → 4/6</text>
+
+  <!-- Task 4: safe-comment-html -->
+  <text x="476" y="340" class="mono lbl">safe-comment-html</text>
+  <rect x="758" y="326" width="84" height="20" rx="10" fill="#13233a" stroke="#1f6feb" stroke-width="1"/>
+  <text x="800" y="340" text-anchor="middle" class="font val-gem">hardened</text>
+  <rect x="476" y="348" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="348" width="150" height="7" rx="3" fill="#6e7681"/>
+  <rect x="476" y="358" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="358" width="150" height="7" rx="3" fill="#3b82f6"/>
+  <text x="638" y="362" class="mono val-gem">6/6 → 6/6</text>
+
+  <!-- Task 5: session-token-fix -->
+  <text x="476" y="397" class="mono lbl">session-token-fix</text>
+  <rect x="758" y="383" width="84" height="20" rx="10" fill="#13233a" stroke="#1f6feb" stroke-width="1"/>
+  <text x="800" y="397" text-anchor="middle" class="font val-gem">hardened</text>
+  <rect x="476" y="405" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="405" width="150" height="7" rx="3" fill="#6e7681"/>
+  <rect x="476" y="415" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="415" width="150" height="7" rx="3" fill="#3b82f6"/>
+  <text x="638" y="419" class="mono val-gem">6/6 → 6/6</text>
+
+  <!-- Task 6: job-queue-fix -->
+  <text x="476" y="454" class="mono lbl">job-queue-fix</text>
+  <rect x="758" y="440" width="84" height="20" rx="10" fill="#13233a" stroke="#1f6feb" stroke-width="1"/>
+  <text x="800" y="454" text-anchor="middle" class="font val-gem">1R pass</text>
+  <rect x="476" y="462" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="462" width="150" height="7" rx="3" fill="#6e7681"/>
+  <rect x="476" y="472" width="150" height="7" rx="3" fill="#21262d"/>
+  <rect x="476" y="472" width="150" height="7" rx="3" fill="#3b82f6"/>
+  <text x="638" y="476" class="mono val-gem">6/6 → 6/6</text>
+
+  <!-- Footer -->
+  <text x="28" y="532" class="font foot">Method: Paired blind review on identical baselines via Antigravity Swarm (up to 2 rounds, verify happy-path before accept).</text>
+  <text x="852" y="532" text-anchor="end" class="font foot">Baselines saved for future Claude run</text>
+</svg>
