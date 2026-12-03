@@ -7,6 +7,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { parseAgyResult } from "../src/agy.mjs";
+import { updateSettings } from "../src/footer/state.mjs";
 import { buildDispatchMessage, reviewModel } from "../src/review.mjs";
 import { createReviewHandler, createSettingsHandler } from "../src/server.mjs";
 
@@ -48,10 +49,13 @@ test("the panel routes either backend to the selected Claude or Gemini model", (
   assert.match(geminiDesktop, /Gemini/);
 });
 
-test("reviewModel rejects Orchestrator models and mismatched desktop reports", async () => {
+test("reviewModel rejects Orchestrator models and mismatched desktop reports", async (t) => {
   assert.throws(() => reviewModel("gemini-pro-orchestrator-neon", "medium"), /Orchestrator/);
 
-  const handle = createReviewHandler();
+  const dir = await mkdtemp(join(tmpdir(), "rd-srv-app-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
+  const handle = createReviewHandler(undefined, statePath);
   const input = { ...request, action: "report_app_review", source: "@verifier · Board #3", report };
   const selected = reviewModel("opus", "high");
   for (const observed_model of ["gemini-4-neon-medium", "claude-opus-5-5-medium", "Claude"]) {
@@ -120,6 +124,10 @@ test("settings handler supports refresh_models while preserving preferences", as
       efforts: [{ key: "high", id: "gemini-5-flash-high" }],
     }],
     updatedAt: 123456,
+  }), async () => ({
+    claude: { fiveHour: { remainingPct: 45, resetAt: null }, weekly: { remainingPct: 80, resetAt: null } },
+    gemini: { fiveHour: { remainingPct: 90, resetAt: null }, weekly: null },
+    checkedAt: Date.now(),
   }));
 
   await handler({ action: "save", language: "zh-CN", provider: "gemini", maxRounds: 7 });
@@ -129,9 +137,13 @@ test("settings handler supports refresh_models while preserving preferences", as
   assert.equal(refreshed.structuredContent.settings.provider, "gemini");
   assert.equal(refreshed.structuredContent.settings.model, "gemini-5-flash");
   assert.equal(refreshed.structuredContent.settings.maxRounds, 7);
+  assert.equal(refreshed.structuredContent.settings.quota.claude.fiveHour.remainingPct, 45);
 });
 
-test("one panel request creates one CLI review even when the tool is called concurrently", async () => {
+test("one panel request creates one CLI review even when the tool is called concurrently", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "rd-srv-cli-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
   let runs = 0;
   const handle = createReviewHandler(async (input) => {
     assert.equal(input.model, "opus");
@@ -139,7 +151,7 @@ test("one panel request creates one CLI review even when the tool is called conc
     assert.equal(input.evidence, "review material");
     runs += 1;
     return report;
-  });
+  }, statePath);
   const input = { ...request, action: "run_cli_review", evidence: "review material" };
   const outputs = await Promise.all([handle(input), handle(input)]);
   assert.equal(runs, 1);
@@ -200,12 +212,17 @@ test("the installable MCP bundle advertises bilingual panel, app-only settings t
   assert.match(contents[0].text, /Request Review/);
   assert.match(contents[0].text, /简体中文/);
   assert.match(contents[0].text, /Max Rounds/);
+  assert.match(contents[0].text, /Auto/);
+  assert.match(contents[0].text, /Claude Default/);
+  assert.match(contents[0].text, /Gemini Default/);
+  assert.match(contents[0].text, /Auto-fallback to Gemini/);
   assert.doesNotMatch(contents[0].text, /审查范围/);
 
   const initialSettings = await client.callTool({ name: "review_desk_settings", arguments: { action: "get" } });
   assert.equal(initialSettings.structuredContent.state, "settings");
   assert.equal(initialSettings.structuredContent.settings.language, "en");
-  assert.equal(initialSettings.structuredContent.settings.maxRounds, 4);
+  assert.equal(initialSettings.structuredContent.settings.maxRounds, "auto");
+  assert.equal(initialSettings.structuredContent.settings.fallbackToGeminiOnQuota, true);
 
   const savedSettings = await client.callTool({
     name: "review_desk_settings",
@@ -215,6 +232,10 @@ test("the installable MCP bundle advertises bilingual panel, app-only settings t
       provider: "gemini",
       model: "gemini-4-neon",
       effort: "xhigh",
+      providerDefaults: {
+        claude: { model: "claude-opus-5-5", effort: "high" },
+      },
+      fallbackToGeminiOnQuota: true,
       enabled: true,
       maxRounds: 6,
       focusHistory: ["边界条件", "性能"],
@@ -224,9 +245,24 @@ test("the installable MCP bundle advertises bilingual panel, app-only settings t
   assert.equal(savedSettings.structuredContent.settings.provider, "gemini");
   assert.equal(savedSettings.structuredContent.settings.model, "gemini-4-neon");
   assert.equal(savedSettings.structuredContent.settings.effort, "xhigh");
+  assert.equal(savedSettings.structuredContent.settings.providerDefaults.claude.model, "claude-opus-5-5");
   assert.equal(savedSettings.structuredContent.settings.enabled, true);
   assert.equal(savedSettings.structuredContent.settings.maxRounds, 6);
   assert.deepEqual(savedSettings.structuredContent.settings.focusHistory, ["边界条件", "性能"]);
+
+  const switchedToClaude = await client.callTool({
+    name: "review_desk_settings",
+    arguments: { action: "save", provider: "claude" },
+  });
+  assert.equal(switchedToClaude.structuredContent.settings.model, "claude-opus-5-5");
+  assert.equal(switchedToClaude.structuredContent.settings.effort, "high");
+  assert.equal(switchedToClaude.structuredContent.settings.providerDefaults.gemini.model, "gemini-4-neon");
+
+  const resetAuto = await client.callTool({
+    name: "review_desk_settings",
+    arguments: { action: "save", maxRounds: "auto" },
+  });
+  assert.equal(resetAuto.structuredContent.settings.maxRounds, "auto");
 
   const ready = await client.callTool({ name: "review_desk", arguments: {} });
   assert.equal(ready.structuredContent.state, "ready");
@@ -235,4 +271,89 @@ test("the installable MCP bundle advertises bilingual panel, app-only settings t
     arguments: { ...request, action: "report_app_review", observed_model: reviewModel("opus", "high").id, source: "@verifier · Board #3", report: JSON.stringify(report) },
   });
   assert.equal(output.structuredContent.report.verdict, "CHANGES_REQUESTED");
+});
+
+test("CLI and Swarm reviews auto-fallback to configured Gemini preset on Claude quota exhaustion", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "rd-srv-fb-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
+
+  await updateSettings(statePath, {
+    provider: "claude",
+    providerDefaults: {
+      claude: { model: "claude-opus-5-5", effort: "high" },
+      gemini: { model: "gemini-4-carbon", effort: "high" },
+    },
+    fallbackToGeminiOnQuota: true,
+  });
+
+  const seenModels = [];
+  const handle = createReviewHandler(async (input) => {
+    seenModels.push(`${input.model}:${input.effort}`);
+    if (String(input.model).startsWith("claude")) {
+      throw Object.assign(new Error("Third-party quota reached"), { code: "QUOTA_EXHAUSTED" });
+    }
+    return report;
+  }, statePath);
+
+  const cliFallback = await handle({
+    request_id: "cli-fb-run-1",
+    action: "run_cli_review",
+    model: "claude-opus-5-5",
+    effort: "high",
+    evidence: "diff here",
+  });
+  assert.equal(cliFallback.isError, undefined);
+  assert.deepEqual(seenModels, ["claude-opus-5-5:high", "gemini-4-carbon:high"]);
+  assert.equal(cliFallback.structuredContent.model, "gemini-4-carbon");
+  assert.equal(cliFallback.structuredContent.effort, "high");
+  assert.equal(cliFallback.structuredContent.fallbackFrom, "claude-opus-5-5-high");
+
+  const rejectedNoReason = await handle({
+    request_id: "app-fb-run-1",
+    action: "report_app_review",
+    model: "claude-opus-5-5",
+    effort: "high",
+    observed_model: "gemini-4-carbon-high",
+    source: "@reviewer",
+    report,
+  });
+  assert.equal(rejectedNoReason.isError, true);
+
+  const acceptedFallback = await handle({
+    request_id: "app-fb-run-2",
+    action: "report_app_review",
+    model: "claude-opus-5-5",
+    effort: "high",
+    observed_model: "gemini-4-carbon-high",
+    fallback_reason: "claude_quota_exhausted",
+    source: "@reviewer · Board #5",
+    report,
+  });
+  assert.equal(acceptedFallback.isError, undefined);
+  assert.equal(acceptedFallback.structuredContent.model, "gemini-4-carbon");
+  assert.equal(acceptedFallback.structuredContent.fallbackFrom, "claude-opus-5-5-high");
+  assert.match(acceptedFallback.content[0].text, /额度降级/);
+
+  await updateSettings(statePath, { fallbackToGeminiOnQuota: false });
+  const cliDisabled = await handle({
+    request_id: "cli-fb-disabled",
+    action: "run_cli_review",
+    model: "claude-opus-5-5",
+    effort: "high",
+    evidence: "diff here",
+  });
+  assert.equal(cliDisabled.isError, true);
+
+  const appDisabled = await handle({
+    request_id: "app-fb-disabled",
+    action: "report_app_review",
+    model: "claude-opus-5-5",
+    effort: "high",
+    observed_model: "gemini-4-carbon-high",
+    fallback_reason: "claude_quota_exhausted",
+    source: "@reviewer · Board #6",
+    report,
+  });
+  assert.equal(appDisabled.isError, true);
 });

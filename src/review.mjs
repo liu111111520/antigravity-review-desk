@@ -9,13 +9,6 @@ import {
   resolveSelection,
 } from "./models.mjs";
 
-export const MODELS = {
-  sonnet: { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-  opus: { id: "claude-opus-5-5", label: "Opus 5.5" },
-};
-
-export const EFFORTS = { low: "低", medium: "中", high: "高", max: "最高" };
-
 export function reviewModel(model, effort = "medium", catalogInput = DEFAULT_CATALOG) {
   if (typeof model !== "string" || !model.trim()) {
     throw new Error("请选择有效的审查模型和思考强度。");
@@ -105,19 +98,37 @@ export const toolSchema = {
       ...string(32000),
       description: "审查员的结构化报告，编码为 JSON 字符串，包含 verdict、summary、findings。",
     },
+    fallback_reason: { type: "string", enum: ["claude_quota_exhausted"] },
     error: string(600),
   },
 };
 
-export function buildDispatchMessage({ requestId, model, effort = "medium", route, focus, catalog = DEFAULT_CATALOG }) {
+export function buildDispatchMessage({
+  requestId,
+  model,
+  effort = "medium",
+  route,
+  focus,
+  catalog = DEFAULT_CATALOG,
+  fallbackModel = null,
+  quotaExhausted = false,
+}) {
   const selected = reviewModel(model, effort, catalog);
   const reviewerBrand = providerName(selected.provider);
   const fields = `request_id="${requestId}", model="${selected.modelKey}", effort="${selected.effortKey}"`;
   const reviewFocus = focus ? `\n用户指定的审查重点：${focus}` : "";
+  const canFallback = Boolean(selected.provider === "claude" && fallbackModel && fallbackModel.provider === "gemini");
+  const directFallback = canFallback && quotaExhausted;
+  const activeTargetBrand = directFallback ? "Gemini" : reviewerBrand;
+  const modelRequirement = directFallback
+    ? `检测到 Claude 5h/周额度已用尽，已自动切换为预设 Gemini 模型 ${fallbackModel.label}强度（${fallbackModel.id}）执行本次审查。`
+    : canFallback
+      ? `审查模型优先使用 Antigravity 的 ${selected.label}强度（${selected.id}）。仅当 Claude 5h/周额度耗尽（如 RESOURCE_EXHAUSTED / 429 / quota reached）时，自动改用预设 Gemini 模型 ${fallbackModel.label}强度（${fallbackModel.id}）完成审查；其他情况无需更换模型或思考强度。`
+      : `审查模型必须是 Antigravity 的 ${selected.label}强度（${selected.id}）。如果当前账号或 Swarm 不支持这个具体选项，请在本对话说明，无需更换模型或思考强度。`;
   const base = [
     "我从 Review Desk 发起了一次当前任务审查。",
     reviewContext,
-    `审查模型必须是 Antigravity 的 ${selected.label}强度（${selected.id}）。如果当前账号或 Swarm 不支持这个具体选项，请在本对话说明，无需更换模型或思考强度。`,
+    modelRequirement,
     "维持本对话的模型和任务。仅收集当前任务相关材料，排除密钥、凭据和无关改动；审查员只提供建议，当前对话负责验证判断。",
     `全程使用以下字段关联请求：${fields}。`,
   ].join("\n");
@@ -128,10 +139,16 @@ export function buildDispatchMessage({ requestId, model, effort = "medium", rout
 ${handoff}`;
   }
 
+  const fallbackHint = directFallback
+    ? `本次已事前降级为 ${fallbackModel.id}，回传 report_app_review 时保持关联字段 ${fields}，将 observed_model 填为 "${fallbackModel.id}" 并传入 fallback_reason="claude_quota_exhausted"。`
+    : canFallback
+      ? `若因 Claude 5h/周额度耗尽而自动改用了预设 Gemini 模型（${fallbackModel.id}），回传 report_app_review 时须保持原始字段 ${fields}，同时将 observed_model 填为 "${fallbackModel.id}" 并传入 fallback_reason="claude_quota_exhausted"。`
+      : `只允许所选 ${reviewerBrand} 模型审查。`;
+
   return `${base}${reviewFocus}
 请使用 Antigravity 原生 Swarm。如果需要，先加载内置 swarm 技能。启动或复用一个独立的只读审查成员，请它检查本次任务的方案、改动及验证结果。按上述具体模型 ID 指定审查员，随后检查 Swarm 成员实际记录的模型；名字或角色标签不能作为模型证据。
-在交给 ${reviewerBrand} 的 brief 中写入当前任务的授权限制，并要求它用 Swarm 的 post_message 把完整报告发到看板，显式提及 @coordinator 并带上 request_id=${requestId}，以唤醒主对话。如调用 swarm add 后提示看板工具下一轮才可用，请等待审查员通过 @coordinator 唤醒你。收到唤醒后核对请求 ID 和模型，再处理报告。
-收到报告后调用 Review Desk（review-desk_desk）的 ${TOOL_NAME} MCP 工具，将 action 设为 "report_app_review"，带上关联字段、observed_model（实际模型 ID）、source（Swarm 成员名和看板报告编号或会话 ID），以及 report（JSON 字符串）。报告对象要包含 verdict（三选一：APPROVE、CHANGES_REQUESTED、NEEDS_DISCUSSION）、summary、findings（最多 8 个，每项包含 severity：blocking/important/suggestion，以及 location、issue、recommendation）。保留证据缺口。如无法运行 Swarm、核实实际模型或收到报告，调用同一工具的 "report_error"，带上关联字段和 error。只允许所选 ${reviewerBrand} 模型审查。
+在交给 ${activeTargetBrand} 的 brief 中写入当前任务的授权限制，并要求它用 Swarm 的 post_message 把完整报告发到看板，显式提及 @coordinator 并带上 request_id=${requestId}，以唤醒主对话。如调用 swarm add 后提示看板工具下一轮才可用，请等待审查员通过 @coordinator 唤醒你。收到唤醒后核对请求 ID 和模型，再处理报告。
+收到报告后调用 Review Desk（review-desk_desk）的 ${TOOL_NAME} MCP 工具，将 action 设为 "report_app_review"，带上关联字段、observed_model（实际模型 ID）、source（Swarm 成员名和看板报告编号或会话 ID），以及 report（JSON 字符串）。报告对象要包含 verdict（三选一：APPROVE、CHANGES_REQUESTED、NEEDS_DISCUSSION）、summary、findings（最多 8 个，每项包含 severity：blocking/important/suggestion，以及 location、issue、recommendation）。保留证据缺口。如无法运行 Swarm、核实实际模型或收到报告，调用同一工具的 "report_error"，带上关联字段和 error。${fallbackHint}
 ${handoff}`;
 }
 

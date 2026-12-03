@@ -12,7 +12,8 @@ import {
   providerOfModel,
   resolveSelection,
 } from "../models.mjs";
-import { clampRounds, defaultMaxRounds, maxFocusLength } from "./auto-review.mjs";
+import { normalizeQuota } from "../quota.mjs";
+import { defaultMaxRounds, maxFocusLength, normalizeMaxRounds } from "./auto-review.mjs";
 
 export const MAX_HISTORY_PHRASE_LEN = 18;
 export const MAX_HISTORY_INPUT_LEN = 36;
@@ -24,6 +25,12 @@ export const DEFAULT_SETTINGS = {
   enabled: false,
   model: "claude-sonnet-5-5",
   effort: "medium",
+  providerDefaults: {
+    claude: { model: "claude-sonnet-5-5", effort: "medium" },
+    gemini: { model: "gemini-4-neon", effort: "medium" },
+  },
+  fallbackToGeminiOnQuota: true,
+  quota: null,
   focus: "",
   maxRounds: defaultMaxRounds,
   focusHistory: [],
@@ -94,6 +101,23 @@ export function mergeFocusHistory(existing = [], incomingFocus = "") {
   return merged;
 }
 
+function sanitizeProviderDefaults(catalog, rawDefaults = {}) {
+  const result = {};
+  for (const prov of PROVIDERS) {
+    const rawEntry = rawDefaults?.[prov];
+    const rawM = typeof rawEntry?.model === "string" ? rawEntry.model.trim() : "";
+    const mappedM = LEGACY_MODEL_MAP[rawM] || rawM;
+    const seed = DEFAULT_SETTINGS.providerDefaults[prov];
+    const resolved = resolveSelection(catalog, {
+      provider: prov,
+      model: mappedM || seed.model,
+      effort: rawEntry?.effort ?? seed.effort,
+    });
+    result[prov] = { model: resolved.modelKey, effort: resolved.effortKey };
+  }
+  return result;
+}
+
 export function sanitizeSettings(raw = {}) {
   const catalog = normalizeCatalog(raw?.catalog);
   const rawModel = typeof raw?.model === "string" ? raw.model.trim() : "";
@@ -101,21 +125,29 @@ export function sanitizeSettings(raw = {}) {
   const provider = PROVIDERS.includes(raw?.provider)
     ? raw.provider
     : (mappedModel ? providerOfModel(mappedModel) : DEFAULT_SETTINGS.provider);
+  const providerDefaults = sanitizeProviderDefaults(catalog, raw?.providerDefaults);
   const resolved = resolveSelection(catalog, {
     provider,
-    model: mappedModel,
-    effort: raw?.effort,
+    model: mappedModel || providerDefaults[provider].model,
+    effort: raw?.effort ?? providerDefaults[provider].effort,
   });
+  providerDefaults[resolved.provider] = {
+    model: resolved.modelKey,
+    effort: resolved.effortKey,
+  };
   return {
     language: normalizeLanguage(raw?.language),
     provider: resolved.provider,
     enabled: Boolean(raw?.enabled),
     model: resolved.modelKey,
     effort: resolved.effortKey,
+    providerDefaults,
+    fallbackToGeminiOnQuota: raw?.fallbackToGeminiOnQuota === undefined ? true : Boolean(raw.fallbackToGeminiOnQuota),
+    quota: normalizeQuota(raw?.quota),
     focus: typeof raw?.focus === "string"
       ? raw.focus.replace(/\r\n?/g, "\n").trim().slice(0, maxFocusLength)
       : "",
-    maxRounds: clampRounds(raw?.maxRounds),
+    maxRounds: normalizeMaxRounds(raw?.maxRounds),
     focusHistory: sanitizeHistoryList(raw?.focusHistory),
     catalog,
   };
@@ -218,9 +250,22 @@ export async function mutateState(statePath, change) {
 
 export async function updateSettings(statePath, patch = {}, { recordFocus = false } = {}) {
   const saved = await mutateState(statePath, (current) => {
-    const merged = { ...current, ...patch };
-    if (patch.provider && patch.provider !== current.provider && !Object.hasOwn(patch, "model")) {
-      merged.model = undefined;
+    const mergedDefaults = {
+      claude: { ...current.providerDefaults.claude, ...(patch.providerDefaults?.claude || {}) },
+      gemini: { ...current.providerDefaults.gemini, ...(patch.providerDefaults?.gemini || {}) },
+    };
+    const merged = { ...current, ...patch, providerDefaults: mergedDefaults };
+    const nextProvider = PROVIDERS.includes(patch.provider) ? patch.provider : current.provider;
+    if (patch.provider && patch.provider !== current.provider) {
+      if (!Object.hasOwn(patch, "model")) merged.model = mergedDefaults[nextProvider].model;
+      if (!Object.hasOwn(patch, "effort")) merged.effort = mergedDefaults[nextProvider].effort;
+    } else if (patch.providerDefaults?.[nextProvider]) {
+      if (!Object.hasOwn(patch, "model") && Object.hasOwn(patch.providerDefaults[nextProvider], "model")) {
+        merged.model = mergedDefaults[nextProvider].model;
+      }
+      if (!Object.hasOwn(patch, "effort") && Object.hasOwn(patch.providerDefaults[nextProvider], "effort")) {
+        merged.effort = mergedDefaults[nextProvider].effort;
+      }
     }
     const next = sanitizeSettings(merged);
     if (recordFocus && !Object.hasOwn(patch, "focusHistory")) {
@@ -233,4 +278,8 @@ export async function updateSettings(statePath, patch = {}, { recordFocus = fals
 
 export async function updateCatalog(statePath, freshCatalog) {
   return updateSettings(statePath, { catalog: normalizeCatalog(freshCatalog) });
+}
+
+export async function updateQuota(statePath, freshQuota) {
+  return updateSettings(statePath, { quota: normalizeQuota(freshQuota) });
 }

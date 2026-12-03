@@ -16,11 +16,14 @@ import {
   readState,
   resolveStatePath,
   updateCatalog,
+  updateQuota,
   updateSettings,
 } from "./footer/state.mjs";
 import { LANGUAGES } from "./i18n.mjs";
 import { fetchLiveModelCatalog } from "./model-sync.mjs";
-import { EFFORT_ORDER, PROVIDERS } from "./models.mjs";
+import { EFFORT_ORDER, PROVIDERS, resolveSelection } from "./models.mjs";
+import { isClaudeQuotaExhausted } from "./quota.mjs";
+import { fetchQuotaStatus } from "./quota-sync.mjs";
 import {
   SEVERITIES, TOOL_NAME, VERDICTS, reviewModel, toolSchema, validateReport,
 } from "./review.mjs";
@@ -63,7 +66,35 @@ const settingsTool = {
       enabled: { type: "boolean" },
       model: { type: "string", minLength: 1, maxLength: 100 },
       effort: { type: "string", enum: EFFORT_ORDER },
-      maxRounds: { type: "integer", minimum: minRounds, maximum: maxRoundsLimit },
+      providerDefaults: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          claude: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              model: { type: "string", minLength: 1, maxLength: 100 },
+              effort: { type: "string", enum: EFFORT_ORDER },
+            },
+          },
+          gemini: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              model: { type: "string", minLength: 1, maxLength: 100 },
+              effort: { type: "string", enum: EFFORT_ORDER },
+            },
+          },
+        },
+      },
+      fallbackToGeminiOnQuota: { type: "boolean" },
+      maxRounds: {
+        anyOf: [
+          { type: "string", enum: ["auto"] },
+          { type: "integer", minimum: minRounds, maximum: maxRoundsLimit },
+        ],
+      },
       focus: { type: "string", maxLength: maxFocusLength },
       focusHistory: {
         type: "array",
@@ -82,11 +113,12 @@ function toolResult(structuredContent, text, isError = false) {
   return { structuredContent, content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) };
 }
 
-function formatReport({ model, effort, route, source, report, catalog }) {
+function formatReport({ model, effort, route, source, fallbackFrom, report, catalog }) {
   const findings = report.findings.map(({ severity, location, issue, recommendation }) =>
     `- ${SEVERITIES[severity]} · ${location} · ${issue} · 建议：${recommendation}`);
   return [
     `${reviewModel(model, effort, catalog).label} · ${route === "cli" ? "官方 Antigravity CLI" : "Antigravity 桌面端"}`,
+    fallbackFrom ? `额度降级：原定 ${fallbackFrom} 额度已用尽，已自动切换当前 Gemini 审查员` : "",
     source ? `来源：${source}` : "",
     `${VERDICTS[report.verdict]} · ${report.summary}`,
     ...findings,
@@ -116,7 +148,11 @@ function parseReportedReview(value) {
   return validateReport(parsed);
 }
 
-export function createSettingsHandler(customStatePath, fetchCatalog = fetchLiveModelCatalog) {
+export function createSettingsHandler(
+  customStatePath,
+  fetchCatalog = fetchLiveModelCatalog,
+  fetchQuota = fetchQuotaStatus,
+) {
   return async (input = {}, signal) => {
     try {
       const statePath = customStatePath || resolveStatePath();
@@ -132,6 +168,12 @@ export function createSettingsHandler(customStatePath, fetchCatalog = fetchLiveM
         if (typeof input.enabled === "boolean") patch.enabled = input.enabled;
         if (typeof input.model === "string") patch.model = input.model;
         if (typeof input.effort === "string") patch.effort = input.effort;
+        if (input.providerDefaults && typeof input.providerDefaults === "object") {
+          patch.providerDefaults = input.providerDefaults;
+        }
+        if (typeof input.fallbackToGeminiOnQuota === "boolean") {
+          patch.fallbackToGeminiOnQuota = input.fallbackToGeminiOnQuota;
+        }
         if (input.maxRounds !== undefined) patch.maxRounds = input.maxRounds;
         if (typeof input.focus === "string") patch.focus = input.focus;
         if (Array.isArray(input.focusHistory)) patch.focusHistory = input.focusHistory;
@@ -140,7 +182,9 @@ export function createSettingsHandler(customStatePath, fetchCatalog = fetchLiveM
       }
       if (action === "refresh_models") {
         const fresh = await fetchCatalog({ signal });
-        const saved = await updateCatalog(statePath, fresh);
+        let saved = await updateCatalog(statePath, fresh);
+        const quota = await fetchQuota({ signal }).catch(() => null);
+        if (quota) saved = await updateQuota(statePath, quota);
         return toolResult({ state: "settings", settings: saved, refreshed: true }, "Refreshed model catalog.");
       }
       throw new Error("Unknown settings action.");
@@ -186,19 +230,67 @@ export function createReviewHandler(review = runAgyReview, customStatePath) {
       }
       const state = await readState(customStatePath || resolveStatePath());
       const selected = reviewModel(input.model, effort, state.catalog);
+      const fallbackAllowed = selected.provider === "claude" && state.fallbackToGeminiOnQuota !== false;
+      const geminiResolved = resolveSelection(state.catalog, {
+        provider: "gemini",
+        model: state.providerDefaults?.gemini?.model,
+        effort: state.providerDefaults?.gemini?.effort,
+      });
+      const geminiFallback = reviewModel(geminiResolved.modelKey, geminiResolved.effortKey, state.catalog);
       if (action === "report_error") throw new Error(requireText(input.error, 600, "审查失败原因"));
 
-      let route, report, source;
+      let route, report, source, fallbackFrom, fallbackReason;
+      let actualModel = selected;
       if (action === "run_cli_review") {
         route = "cli";
         const evidence = requireText(input.evidence, 36000, "送审材料");
         const focus = input.focus == null ? "" : requireText(input.focus, 600, "审查重点");
-        report = validateReport(await submit({ ...input, effort, evidence, focus }, signal));
+        const isQuotaError = (error) => error?.code === "QUOTA_EXHAUSTED" ||
+          /额度|quota|rate limit|exhausted|\b429\b/i.test(error instanceof Error ? error.message : "");
+        if (fallbackAllowed && isClaudeQuotaExhausted(state.quota).exhausted) {
+          report = validateReport(await submit({
+            ...input,
+            request_id: `${requestId}:fallback`,
+            model: geminiFallback.modelKey,
+            effort: geminiFallback.effortKey,
+            evidence,
+            focus,
+            catalog: state.catalog,
+          }, signal));
+          actualModel = geminiFallback;
+          fallbackFrom = selected.id;
+          fallbackReason = "claude_quota_exhausted";
+        } else {
+          try {
+            report = validateReport(await submit({ ...input, effort, evidence, focus, catalog: state.catalog }, signal));
+          } catch (error) {
+            if (!fallbackAllowed || !isQuotaError(error)) throw error;
+            report = validateReport(await submit({
+              ...input,
+              request_id: `${requestId}:fallback`,
+              model: geminiFallback.modelKey,
+              effort: geminiFallback.effortKey,
+              evidence,
+              focus,
+              catalog: state.catalog,
+            }, signal));
+            actualModel = geminiFallback;
+            fallbackFrom = selected.id;
+            fallbackReason = "claude_quota_exhausted";
+          }
+        }
       } else if (action === "report_app_review") {
         route = "app";
         const observed = requireText(input.observed_model, 100, "Swarm 的实际模型 ID");
         if (normalizedModel(observed) !== selected.id) {
-          throw new Error("Swarm 的实际审查型号或思考强度与选择不一致。请核对 Members 中的模型。");
+          if (fallbackAllowed && input.fallback_reason === "claude_quota_exhausted" &&
+              normalizedModel(observed) === geminiFallback.id) {
+            actualModel = geminiFallback;
+            fallbackFrom = selected.id;
+            fallbackReason = "claude_quota_exhausted";
+          } else {
+            throw new Error("Swarm 的实际审查型号或思考强度与选择不一致。请核对 Members 中的模型。");
+          }
         }
         source = requireText(input.source, 500, "审查员及其报告来源");
         report = parseReportedReview(input.report);
@@ -209,8 +301,9 @@ export function createReviewHandler(review = runAgyReview, customStatePath) {
         state: "complete",
         requestId,
         route,
-        model: selected.modelKey,
-        effort: selected.effortKey,
+        model: actualModel.modelKey,
+        effort: actualModel.effortKey,
+        ...(fallbackFrom ? { fallbackFrom, fallbackReason } : {}),
         report,
         source,
       };

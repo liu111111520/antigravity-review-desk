@@ -54,6 +54,7 @@
         <div class="card stack">
           <div class="card-header">
             <span class="card-title" id="lbl-provider">Reviewer</span>
+            <span class="quota-pill" id="quota-status-pill" hidden></span>
           </div>
           <div class="seg" id="setting-provider-seg" style="--seg-count: 2; --seg-index: 0">
             <span class="seg-pill" aria-hidden="true"></span>
@@ -66,45 +67,76 @@
               <span>Gemini</span>
             </label>
           </div>
-        </div>
-
-        <div class="card stack">
-          <div class="card-header">
-            <span class="card-title" id="lbl-default-model">Model</span>
-            <button class="icon-btn" id="refresh-models" type="button" aria-label="Refresh models" title="Refresh models">
-              <span class="refresh-glyph" aria-hidden="true">↻</span>
+          <div class="switch-row sub-row">
+            <span class="sub-label" id="lbl-quota-fallback">Auto-fallback to Gemini</span>
+            <button class="toggle" id="setting-fallback" type="button" role="switch" aria-checked="true" aria-label="Auto-fallback to Gemini">
+              <span class="toggle-knob" aria-hidden="true"></span>
             </button>
           </div>
-          <div class="seg" id="setting-model-seg" style="--seg-count: 2; --seg-index: 0"></div>
         </div>
 
-        <div class="card stack effort-card" id="setting-effort-card" data-effort="medium">
+        <div class="card stack preset-card" id="preset-claude" data-active="true">
           <div class="card-header">
-            <label class="card-title" id="lbl-setting-effort" for="setting-effort">Thinking</label>
-            <output class="badge" id="setting-effort-badge" for="setting-effort">Med</output>
-          </div>
-          <div class="slider-wrap" style="--progress: 50%">
-            <div class="slider-track" aria-hidden="true">
-              <div class="slider-fill"></div>
-              <div class="slider-dots" id="setting-effort-dots"></div>
+            <span class="card-title" id="lbl-claude-default">Claude Default</span>
+            <div class="preset-actions">
+              <span class="role-badge" id="claude-role-badge" data-role="active">Active</span>
+              <button class="icon-btn" id="refresh-models" type="button" aria-label="Refresh models" title="Refresh models">
+                <span class="refresh-glyph" aria-hidden="true">↻</span>
+              </button>
             </div>
-            <input id="setting-effort" type="range" min="0" max="2" step="1" value="1" aria-valuetext="Med">
           </div>
-          <div class="ticks" id="setting-effort-ticks" role="group" aria-label="Thinking"></div>
+          <div class="seg" id="claude-model-seg" style="--seg-count: 2; --seg-index: 0"></div>
+          <div class="effort-sub effort-card" id="claude-effort-wrap" data-effort="medium">
+            <div class="card-header">
+              <label class="sub-label" id="lbl-claude-effort" for="claude-effort">Thinking</label>
+              <output class="badge" id="claude-effort-badge" for="claude-effort">Med</output>
+            </div>
+            <div class="slider-wrap" style="--progress: 50%">
+              <div class="slider-track" aria-hidden="true">
+                <div class="slider-fill"></div>
+                <div class="slider-dots" id="claude-effort-dots"></div>
+              </div>
+              <input id="claude-effort" type="range" min="0" max="2" step="1" value="1" aria-valuetext="Med">
+            </div>
+            <div class="ticks" id="claude-effort-ticks" role="group" aria-label="Thinking"></div>
+          </div>
+        </div>
+
+        <div class="card stack preset-card" id="preset-gemini" data-active="false">
+          <div class="card-header">
+            <span class="card-title" id="lbl-gemini-default">Gemini Default</span>
+            <span class="role-badge" id="gemini-role-badge" data-role="fallback">Fallback</span>
+          </div>
+          <div class="seg" id="gemini-model-seg" style="--seg-count: 3; --seg-index: 0"></div>
+          <div class="effort-sub effort-card" id="gemini-effort-wrap" data-effort="medium">
+            <div class="card-header">
+              <label class="sub-label" id="lbl-gemini-effort" for="gemini-effort">Thinking</label>
+              <output class="badge" id="gemini-effort-badge" for="gemini-effort">Med</output>
+            </div>
+            <div class="slider-wrap" style="--progress: 33.33%">
+              <div class="slider-track" aria-hidden="true">
+                <div class="slider-fill"></div>
+                <div class="slider-dots" id="gemini-effort-dots"></div>
+              </div>
+              <input id="gemini-effort" type="range" min="0" max="3" step="1" value="1" aria-valuetext="Med">
+            </div>
+            <div class="ticks" id="gemini-effort-ticks" role="group" aria-label="Thinking"></div>
+          </div>
         </div>
 
         <div class="card stack">
           <div class="card-header">
             <label class="card-title" id="lbl-rounds" for="setting-rounds">Max Rounds</label>
-            <output class="badge" id="setting-rounds-badge" for="setting-rounds">4 rounds</output>
+            <output class="badge" id="setting-rounds-badge" for="setting-rounds">Auto · Leader decides</output>
           </div>
-          <div class="slider-wrap rounds-wrap" id="rounds-wrap" style="--progress: 42.86%">
+          <div class="slider-wrap rounds-wrap" id="rounds-wrap" style="--progress: 0%">
             <div class="slider-track" aria-hidden="true">
               <div class="slider-fill"></div>
             </div>
-            <input id="setting-rounds" type="range" min="1" max="8" step="1" value="4" aria-valuetext="4 rounds">
+            <input id="setting-rounds" type="range" min="0" max="8" step="1" value="0" aria-valuetext="Auto · Leader decides">
           </div>
           <div class="round-steps" id="round-steps" role="group" aria-label="Max Rounds">
+            <button type="button" class="step-btn step-auto" id="step-round-auto" data-round="auto">Auto</button>
             <button type="button" class="step-btn" data-round="1">1</button>
             <button type="button" class="step-btn" data-round="2">2</button>
             <button type="button" class="step-btn" data-round="3">3</button>

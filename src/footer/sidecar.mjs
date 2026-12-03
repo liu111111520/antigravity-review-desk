@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fetchLiveModelCatalog } from "../model-sync.mjs";
-import { publicSettings, readState, resolveStatePath, updateCatalog, updateSettings } from "./state.mjs";
+import { fetchQuotaStatus } from "../quota-sync.mjs";
+import { publicSettings, readState, resolveStatePath, updateCatalog, updateQuota, updateSettings } from "./state.mjs";
 
 const env = process.env;
 const world = "ReviewDeskFooter";
@@ -10,6 +11,8 @@ const binding = "reviewDeskSync";
 const statePath = resolveStatePath({ env });
 const MODEL_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;
 const MODEL_RETRY_COOLDOWN_MS = 60 * 1000;
+const QUOTA_REFRESH_TTL_MS = 2 * 60 * 1000;
+const QUOTA_RETRY_COOLDOWN_MS = 60 * 1000;
 const CONNECT_DEBOUNCE_MS = 10 * 1000;
 const validPort = (port) => Number.isInteger(port) && port > 0 && port <= 65535;
 const windowsAppData = env.APPDATA || join(homedir(), "AppData", "Roaming");
@@ -171,6 +174,10 @@ let modelSyncInFlight = null;
 let lastModelSyncOk = 0;
 let lastModelSyncAttempt = 0;
 let lastModelSyncError = "";
+let quotaSyncInFlight = null;
+let lastQuotaSyncOk = 0;
+let lastQuotaSyncAttempt = 0;
+let lastQuotaSyncError = "";
 
 function log(state) {
   if (state !== previousState) console.log(`[Review Desk] ${state}`);
@@ -187,6 +194,9 @@ function queueSync(rawPatch) {
     const saved = await updateSettings(statePath, patch, { recordFocus: Boolean(_recordFocus) });
     lastUpdatedAt = saved.updatedAt;
     await broadcast(saved);
+    if (saved.enabled && saved.provider === "claude" && saved.fallbackToGeminiOnQuota) {
+      refreshQuota({ force: false });
+    }
   }).catch(() => {});
 }
 
@@ -227,6 +237,42 @@ function refreshModels({ force = false } = {}) {
   return modelSyncInFlight;
 }
 
+function refreshQuota({ force = false } = {}) {
+  const now = Date.now();
+  if (quotaSyncInFlight) return quotaSyncInFlight;
+  if (force && lastQuotaSyncOk > 0 && now - lastQuotaSyncOk < CONNECT_DEBOUNCE_MS) {
+    return Promise.resolve();
+  }
+  if (!force) {
+    if (lastQuotaSyncOk > 0 && now - lastQuotaSyncOk < QUOTA_REFRESH_TTL_MS) return Promise.resolve();
+    if (now - lastQuotaSyncAttempt < QUOTA_RETRY_COOLDOWN_MS) return Promise.resolve();
+  }
+  lastQuotaSyncAttempt = now;
+  quotaSyncInFlight = (async () => {
+    try {
+      const quota = await fetchQuotaStatus({ timeoutMs: 12000 });
+      lastQuotaSyncOk = Date.now();
+      lastQuotaSyncError = "";
+      const save = writeQueue.then(async () => {
+        const saved = await updateQuota(statePath, quota);
+        lastUpdatedAt = saved.updatedAt;
+        await broadcast(saved);
+      });
+      writeQueue = save.catch(() => {});
+      await save;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg !== lastQuotaSyncError) {
+        lastQuotaSyncError = msg;
+        console.warn("[Review Desk] Quota check deferred; will retry periodically.");
+      }
+    } finally {
+      quotaSyncInFlight = null;
+    }
+  })();
+  return quotaSyncInFlight;
+}
+
 async function refresh() {
   const hadPages = pages.size > 0;
   try {
@@ -247,8 +293,12 @@ async function refresh() {
     }
     if (!hadPages && pages.size > 0) {
       refreshModels({ force: true });
+      refreshQuota({ force: true });
     } else {
       refreshModels({ force: false });
+      if (pages.size > 0 && current.provider === "claude" && current.fallbackToGeminiOnQuota) {
+        refreshQuota({ force: false });
+      }
     }
     if (current.updatedAt !== lastUpdatedAt) {
       lastUpdatedAt = current.updatedAt;
@@ -272,4 +322,5 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 refreshModels({ force: true });
+refreshQuota({ force: true });
 await refresh();

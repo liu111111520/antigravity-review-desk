@@ -1,7 +1,9 @@
 import { App, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
 import packageInfo from "../package.json" with { type: "json" };
+import { normalizeMaxRounds } from "./footer/auto-review.mjs";
 import { effortLabel, normalizeLanguage, t } from "./i18n.mjs";
 import { DEFAULT_CATALOG, normalizeCatalog, PROVIDERS, resolveSelection } from "./models.mjs";
+import { isClaudeQuotaExhausted } from "./quota.mjs";
 import { buildDispatchMessage, reviewModel, SEVERITIES, VERDICTS } from "./review.mjs";
 
 const app = new App({ name: "Review Desk", version: packageInfo.version }, {});
@@ -20,13 +22,33 @@ const settingsControls = byId("settings-controls");
 const settingEnabled = byId("setting-enabled");
 const settingLangSeg = byId("setting-lang-seg");
 const settingProviderSeg = byId("setting-provider-seg");
-const settingModelSeg = byId("setting-model-seg");
+const settingFallback = byId("setting-fallback");
+const quotaStatusPill = byId("quota-status-pill");
 const refreshModelsBtn = byId("refresh-models");
-const settingEffortCard = byId("setting-effort-card");
-const settingEffort = byId("setting-effort");
-const settingEffortBadge = byId("setting-effort-badge");
-const settingEffortDots = byId("setting-effort-dots");
-const settingEffortTicks = byId("setting-effort-ticks");
+const providerPresets = {
+  claude: {
+    card: byId("preset-claude"),
+    badge: byId("claude-role-badge"),
+    modelSeg: byId("claude-model-seg"),
+    effortWrap: byId("claude-effort-wrap"),
+    effortInput: byId("claude-effort"),
+    effortBadge: byId("claude-effort-badge"),
+    effortDots: byId("claude-effort-dots"),
+    effortTicks: byId("claude-effort-ticks"),
+    efforts: [],
+  },
+  gemini: {
+    card: byId("preset-gemini"),
+    badge: byId("gemini-role-badge"),
+    modelSeg: byId("gemini-model-seg"),
+    effortWrap: byId("gemini-effort-wrap"),
+    effortInput: byId("gemini-effort"),
+    effortBadge: byId("gemini-effort-badge"),
+    effortDots: byId("gemini-effort-dots"),
+    effortTicks: byId("gemini-effort-ticks"),
+    efforts: [],
+  },
+};
 const settingRounds = byId("setting-rounds");
 const settingRoundsBadge = byId("setting-rounds-badge");
 const roundsWrap = byId("rounds-wrap");
@@ -52,7 +74,7 @@ let pending;
 let reminder;
 let saveBadgeTimer;
 let lastResult;
-let currentEfforts = [];
+let reviewSelectTouched = false;
 
 let activeSettings = {
   language: "en",
@@ -60,7 +82,13 @@ let activeSettings = {
   enabled: false,
   model: "claude-sonnet-5-5",
   effort: "medium",
-  maxRounds: 4,
+  providerDefaults: {
+    claude: { model: "claude-sonnet-5-5", effort: "medium" },
+    gemini: { model: "gemini-4-neon", effort: "medium" },
+  },
+  fallbackToGeminiOnQuota: true,
+  quota: null,
+  maxRounds: "auto",
   focusHistory: [],
   catalog: DEFAULT_CATALOG,
 };
@@ -107,8 +135,8 @@ function flashBadge(textKey = "saved") {
 
 function renderSingleReviewSelects() {
   const catalog = normalizeCatalog(activeSettings.catalog);
-  const currentModel = reviewModelSelect.value || activeSettings.model;
-  const currentEffort = reviewEffortSelect.value || activeSettings.effort;
+  const currentModel = reviewSelectTouched && reviewModelSelect.value ? reviewModelSelect.value : activeSettings.model;
+  const currentEffort = reviewSelectTouched && reviewEffortSelect.value ? reviewEffortSelect.value : activeSettings.effort;
 
   const groups = [];
   for (const prov of PROVIDERS) {
@@ -157,11 +185,19 @@ function applyTranslations() {
   settingEnabled.setAttribute("aria-label", t(l, "autoReview"));
   byId("lbl-language").textContent = t(l, "language");
   byId("lbl-provider").textContent = t(l, "reviewerProvider");
-  byId("lbl-default-model").textContent = t(l, "defaultModel");
+  byId("lbl-quota-fallback").textContent = t(l, "quotaFallback");
+  settingFallback.setAttribute("aria-label", t(l, "quotaFallback"));
+  byId("lbl-claude-default").textContent = t(l, "claudeDefaultTitle");
+  byId("lbl-gemini-default").textContent = t(l, "geminiDefaultTitle");
+  byId("lbl-claude-effort").textContent = t(l, "thinking");
+  byId("lbl-gemini-effort").textContent = t(l, "thinking");
+  providerPresets.claude.effortTicks.setAttribute("aria-label", t(l, "thinking"));
+  providerPresets.gemini.effortTicks.setAttribute("aria-label", t(l, "thinking"));
   refreshModelsBtn.setAttribute("aria-label", t(l, "refreshModels"));
   refreshModelsBtn.title = t(l, "refreshModels");
-  byId("lbl-setting-effort").textContent = t(l, "thinking");
   byId("lbl-rounds").textContent = t(l, "maxRounds");
+  byId("round-steps").setAttribute("aria-label", t(l, "maxRounds"));
+  byId("step-round-auto").textContent = t(l, "roundsAuto");
   byId("lbl-saved-focus").textContent = t(l, "savedFocus");
   clearHistoryBtn.textContent = t(l, "clear");
   historyEmptyEl.textContent = t(l, "noSavedFocus");
@@ -180,27 +216,133 @@ function applyTranslations() {
   }
 }
 
+function quotaReasonText(l, reason) {
+  if (reason === "5h") return t(l, "reason5h");
+  if (reason === "weekly") return t(l, "reasonWeekly");
+  return t(l, "reasonBoth");
+}
+
+function renderProviderPreset(prov, catalog, l) {
+  const refs = providerPresets[prov];
+  const def = activeSettings.providerDefaults[prov];
+  const resolved = resolveSelection(catalog, { provider: prov, model: def.model, effort: def.effort });
+  const models = catalog[prov];
+  const modelIdx = Math.max(0, models.findIndex((m) => m.key === resolved.modelKey));
+
+  refs.modelSeg.dataset.wrap = String(models.length > 3 || models.length === 1);
+  refs.modelSeg.style.setProperty("--seg-count", String(Math.max(1, models.length)));
+  refs.modelSeg.style.setProperty("--seg-index", String(modelIdx));
+
+  const pill = document.createElement("span");
+  pill.className = "seg-pill";
+  pill.setAttribute("aria-hidden", "true");
+  refs.modelSeg.replaceChildren(
+    pill,
+    ...models.map((m) => {
+      const label = document.createElement("label");
+      label.className = "seg-item";
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = `setting-${prov}-model`;
+      input.value = m.key;
+      input.checked = m.key === resolved.modelKey;
+      const span = document.createElement("span");
+      span.textContent = m.label;
+      label.append(input, span);
+      return label;
+    }),
+  );
+
+  refs.efforts = resolved.model.efforts;
+  refs.effortWrap.hidden = refs.efforts.length <= 1;
+  const effortIdx = Math.max(0, refs.efforts.findIndex((e) => e.key === resolved.effortKey));
+  const effortKey = refs.efforts[effortIdx]?.key ?? "medium";
+  const efLabel = effortLabel(l, effortKey);
+
+  refs.effortInput.min = "0";
+  refs.effortInput.max = String(Math.max(1, refs.efforts.length - 1));
+  refs.effortInput.value = String(effortIdx);
+  refs.effortInput.setAttribute("aria-valuetext", efLabel);
+  refs.effortWrap.dataset.effort = effortKey;
+  refs.effortBadge.textContent = efLabel;
+  const pct = refs.efforts.length > 1 ? (effortIdx / (refs.efforts.length - 1)) * 100 : 100;
+  refs.effortInput.parentElement.style.setProperty("--progress", `${pct}%`);
+
+  refs.effortDots.replaceChildren(...refs.efforts.map((_, idx) => {
+    const dot = document.createElement("i");
+    dot.dataset.active = String(idx <= effortIdx);
+    return dot;
+  }));
+
+  refs.effortTicks.replaceChildren(...refs.efforts.map((ef, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tick";
+    btn.dataset.active = String(idx === effortIdx);
+    btn.textContent = effortLabel(l, ef.key);
+    btn.addEventListener("click", () => {
+      saveSettingsPatch({ providerDefaults: { [prov]: { effort: ef.key } } });
+    });
+    return btn;
+  }));
+}
+
 function renderSettings(next) {
   if (!next || typeof next !== "object") return;
   const catalog = normalizeCatalog(next.catalog ?? activeSettings.catalog);
-  const merged = { ...activeSettings, ...next, catalog };
+  const mergedDefaults = {
+    claude: { ...activeSettings.providerDefaults.claude, ...(next.providerDefaults?.claude || {}) },
+    gemini: { ...activeSettings.providerDefaults.gemini, ...(next.providerDefaults?.gemini || {}) },
+  };
+  const merged = { ...activeSettings, ...next, providerDefaults: mergedDefaults, catalog };
+  const nextProv = PROVIDERS.includes(merged.provider) ? merged.provider : "claude";
+  if (next.provider && next.provider !== activeSettings.provider) {
+    if (!Object.hasOwn(next, "model")) merged.model = mergedDefaults[nextProv].model;
+    if (!Object.hasOwn(next, "effort")) merged.effort = mergedDefaults[nextProv].effort;
+  } else if (next.providerDefaults?.[nextProv]) {
+    if (!Object.hasOwn(next, "model") && Object.hasOwn(next.providerDefaults[nextProv], "model")) {
+      merged.model = mergedDefaults[nextProv].model;
+    }
+    if (!Object.hasOwn(next, "effort") && Object.hasOwn(next.providerDefaults[nextProv], "effort")) {
+      merged.effort = mergedDefaults[nextProv].effort;
+    }
+  }
   const resolved = resolveSelection(catalog, {
-    provider: merged.provider,
+    provider: nextProv,
     model: merged.model,
     effort: merged.effort,
   });
+  const claudeResolved = resolveSelection(catalog, {
+    provider: "claude",
+    model: mergedDefaults.claude.model,
+    effort: mergedDefaults.claude.effort,
+  });
+  const geminiResolved = resolveSelection(catalog, {
+    provider: "gemini",
+    model: mergedDefaults.gemini.model,
+    effort: mergedDefaults.gemini.effort,
+  });
+  const syncedDefaults = {
+    claude: { model: claudeResolved.modelKey, effort: claudeResolved.effortKey },
+    gemini: { model: geminiResolved.modelKey, effort: geminiResolved.effortKey },
+  };
+  syncedDefaults[resolved.provider] = { model: resolved.modelKey, effort: resolved.effortKey };
+
   activeSettings = {
     ...merged,
     language: normalizeLanguage(merged.language),
     provider: resolved.provider,
     model: resolved.modelKey,
     effort: resolved.effortKey,
+    providerDefaults: syncedDefaults,
+    fallbackToGeminiOnQuota: merged.fallbackToGeminiOnQuota !== false,
   };
 
   const l = lang();
   applyTranslations();
 
   settingEnabled.setAttribute("aria-checked", String(Boolean(activeSettings.enabled)));
+  settingFallback.setAttribute("aria-checked", String(Boolean(activeSettings.fallbackToGeminiOnQuota)));
 
   const langIdx = activeSettings.language === "zh-CN" ? 1 : 0;
   settingLangSeg.style.setProperty("--seg-index", String(langIdx));
@@ -212,73 +354,46 @@ function renderSettings(next) {
   const provInput = settingProviderSeg.querySelector(`input[value="${activeSettings.provider}"]`);
   if (provInput) provInput.checked = true;
 
-  // Dynamic model selector for active provider
-  const models = catalog[activeSettings.provider];
-  const modelIdx = Math.max(0, models.findIndex((m) => m.key === activeSettings.model));
-  settingModelSeg.dataset.wrap = String(models.length > 3 || models.length === 1);
-  settingModelSeg.style.setProperty("--seg-count", String(Math.max(1, models.length)));
-  settingModelSeg.style.setProperty("--seg-index", String(modelIdx));
+  const quotaStatus = activeSettings.fallbackToGeminiOnQuota
+    ? isClaudeQuotaExhausted(activeSettings.quota)
+    : { exhausted: false, reason: null };
+  quotaStatusPill.hidden = !quotaStatus.exhausted;
+  if (quotaStatus.exhausted) {
+    quotaStatusPill.textContent = t(l, "quotaExhaustedPill", { reason: quotaReasonText(l, quotaStatus.reason) });
+  }
 
-  const pill = document.createElement("span");
-  pill.className = "seg-pill";
-  pill.setAttribute("aria-hidden", "true");
-  settingModelSeg.replaceChildren(
-    pill,
-    ...models.map((m) => {
-      const label = document.createElement("label");
-      label.className = "seg-item";
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "setting-model";
-      input.value = m.key;
-      input.checked = m.key === activeSettings.model;
-      const span = document.createElement("span");
-      span.textContent = m.label;
-      label.append(input, span);
-      return label;
-    }),
-  );
+  for (const prov of PROVIDERS) {
+    renderProviderPreset(prov, catalog, l);
+  }
+  const claudeActive = activeSettings.provider === "claude";
+  providerPresets.claude.card.dataset.active = String(claudeActive);
+  providerPresets.gemini.card.dataset.active = String(!claudeActive);
+  providerPresets.claude.badge.hidden = !claudeActive;
+  providerPresets.claude.badge.dataset.role = "active";
+  providerPresets.claude.badge.textContent = t(l, "badgeActive");
+  if (!claudeActive) {
+    providerPresets.gemini.badge.hidden = false;
+    providerPresets.gemini.badge.dataset.role = "active";
+    providerPresets.gemini.badge.textContent = t(l, "badgeActive");
+  } else if (activeSettings.fallbackToGeminiOnQuota) {
+    providerPresets.gemini.badge.hidden = false;
+    providerPresets.gemini.badge.dataset.role = "fallback";
+    providerPresets.gemini.badge.textContent = t(l, "badgeFallback");
+  } else {
+    providerPresets.gemini.badge.hidden = true;
+  }
 
-  // Dynamic effort slider for selected model
-  currentEfforts = resolved.model.efforts;
-  settingEffortCard.hidden = currentEfforts.length <= 1;
-  const effortIdx = Math.max(0, currentEfforts.findIndex((e) => e.key === activeSettings.effort));
-  const effortKey = currentEfforts[effortIdx]?.key ?? "medium";
-  const efLabel = effortLabel(l, effortKey);
-
-  settingEffort.min = "0";
-  settingEffort.max = String(Math.max(1, currentEfforts.length - 1));
-  settingEffort.value = String(effortIdx);
-  settingEffort.setAttribute("aria-valuetext", efLabel);
-  settingEffortCard.dataset.effort = effortKey;
-  settingEffortBadge.textContent = efLabel;
-  const pct = currentEfforts.length > 1 ? (effortIdx / (currentEfforts.length - 1)) * 100 : 100;
-  settingEffort.parentElement.style.setProperty("--progress", `${pct}%`);
-
-  settingEffortDots.replaceChildren(...currentEfforts.map((_, idx) => {
-    const dot = document.createElement("i");
-    dot.dataset.active = String(idx <= effortIdx);
-    return dot;
-  }));
-
-  settingEffortTicks.replaceChildren(...currentEfforts.map((ef, idx) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "tick";
-    btn.dataset.active = String(idx === effortIdx);
-    btn.textContent = effortLabel(l, ef.key);
-    btn.addEventListener("click", () => saveSettingsPatch({ effort: ef.key }));
-    return btn;
-  }));
-
-  // Max rounds
-  const rounds = Math.max(1, Math.min(8, Number(activeSettings.maxRounds) || 4));
-  const roundsLabel = t(l, rounds === 1 ? "roundSingular" : "roundsValue", { n: rounds });
-  settingRounds.value = String(rounds);
+  // Max rounds ("auto" or 1..8)
+  const rounds = normalizeMaxRounds(activeSettings.maxRounds);
+  const isAutoRounds = rounds === "auto";
+  const roundsLabel = isAutoRounds
+    ? t(l, "roundsAutoBadge")
+    : t(l, rounds === 1 ? "roundSingular" : "roundsValue", { n: rounds });
+  settingRounds.value = isAutoRounds ? "0" : String(rounds);
   settingRounds.setAttribute("aria-valuetext", roundsLabel);
   settingRoundsBadge.textContent = roundsLabel;
-  roundsWrap.style.setProperty("--progress", `${((rounds - 1) / 7) * 100}%`);
-  roundSteps.forEach((btn) => { btn.dataset.active = String(Number(btn.dataset.round) === rounds); });
+  roundsWrap.style.setProperty("--progress", isAutoRounds ? "0%" : `${(rounds / 8) * 100}%`);
+  roundSteps.forEach((btn) => { btn.dataset.active = String(btn.dataset.round === String(rounds)); });
 
   // Focus history
   const list = Array.isArray(activeSettings.focusHistory) ? activeSettings.focusHistory : [];
@@ -345,16 +460,29 @@ settingLangSeg.addEventListener("change", (event) => {
 settingProviderSeg.addEventListener("change", (event) => {
   const val = event.target?.value;
   if (PROVIDERS.includes(val)) {
-    const catalog = normalizeCatalog(activeSettings.catalog);
-    const defaultModel = catalog[val][0]?.key;
-    saveSettingsPatch({ provider: val, model: defaultModel });
+    saveSettingsPatch({ provider: val });
   }
 });
 
-settingModelSeg.addEventListener("change", (event) => {
-  const val = event.target?.value;
-  if (val) saveSettingsPatch({ model: val });
+settingFallback.addEventListener("click", () => {
+  saveSettingsPatch({ fallbackToGeminiOnQuota: !activeSettings.fallbackToGeminiOnQuota });
 });
+
+for (const prov of PROVIDERS) {
+  const refs = providerPresets[prov];
+  refs.modelSeg.addEventListener("change", (event) => {
+    const val = event.target?.value;
+    if (val) saveSettingsPatch({ providerDefaults: { [prov]: { model: val } } });
+  });
+  refs.effortInput.addEventListener("input", () => {
+    const ef = refs.efforts[Number(refs.effortInput.value)];
+    if (ef) renderSettings({ providerDefaults: { [prov]: { effort: ef.key } } });
+  });
+  refs.effortInput.addEventListener("change", () => {
+    const ef = refs.efforts[Number(refs.effortInput.value)];
+    if (ef) saveSettingsPatch({ providerDefaults: { [prov]: { effort: ef.key } } });
+  });
+}
 
 refreshModelsBtn.addEventListener("click", async () => {
   if (refreshModelsBtn.dataset.loading === "true") return;
@@ -378,25 +506,23 @@ refreshModelsBtn.addEventListener("click", async () => {
   }
 });
 
-settingEffort.addEventListener("input", () => {
-  const ef = currentEfforts[Number(settingEffort.value)];
-  if (ef) renderSettings({ effort: ef.key });
-});
-settingEffort.addEventListener("change", () => {
-  const ef = currentEfforts[Number(settingEffort.value)];
-  if (ef) saveSettingsPatch({ effort: ef.key });
-});
-
 settingRounds.addEventListener("input", () => {
-  renderSettings({ maxRounds: Number(settingRounds.value) });
+  const val = Number(settingRounds.value);
+  renderSettings({ maxRounds: val === 0 ? "auto" : val });
 });
 settingRounds.addEventListener("change", () => {
-  saveSettingsPatch({ maxRounds: Number(settingRounds.value) });
+  const val = Number(settingRounds.value);
+  saveSettingsPatch({ maxRounds: val === 0 ? "auto" : val });
 });
 
 for (const btn of roundSteps) {
   btn.addEventListener("click", () => {
-    const val = Number(btn.dataset.round);
+    const raw = btn.dataset.round;
+    if (raw === "auto") {
+      saveSettingsPatch({ maxRounds: "auto" });
+      return;
+    }
+    const val = Number(raw);
     if (val >= 1 && val <= 8) saveSettingsPatch({ maxRounds: val });
   });
 }
@@ -405,7 +531,13 @@ clearHistoryBtn.addEventListener("click", () => {
   saveSettingsPatch({ focusHistory: [] });
 });
 
-reviewModelSelect.addEventListener("change", () => syncSingleReviewEfforts());
+reviewModelSelect.addEventListener("change", () => {
+  reviewSelectTouched = true;
+  syncSingleReviewEfforts();
+});
+reviewEffortSelect.addEventListener("change", () => {
+  reviewSelectTouched = true;
+});
 
 // Single-shot review logic
 function setPending(id) {
@@ -427,7 +559,8 @@ function showReport(result) {
   const verdict = byId("verdict");
   verdict.textContent = VERDICTS[result.report.verdict];
   verdict.dataset.verdict = result.report.verdict;
-  byId("result-model").textContent = reviewModel(result.model, result.effort, activeSettings.catalog).label;
+  const label = reviewModel(result.model, result.effort, activeSettings.catalog).label;
+  byId("result-model").textContent = result.fallbackFrom ? `${label}${t(l, "fallbackSuffix")}` : label;
   byId("result-summary").textContent = result.report.summary;
   const items = result.report.findings.map((finding) => {
     const entry = document.createElement("li");
@@ -471,13 +604,25 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (pending || controls.disabled) return;
   const id = crypto.randomUUID();
+  const chosenModel = reviewModelSelect.value;
+  const chosenResolved = resolveSelection(activeSettings.catalog, {
+    model: chosenModel,
+    effort: reviewEffortSelect.value,
+  });
+  const geminiDefault = activeSettings.providerDefaults?.gemini || {};
+  const fallbackModel = chosenResolved.provider === "claude" && activeSettings.fallbackToGeminiOnQuota
+    ? reviewModel(geminiDefault.model || "gemini-4-neon", geminiDefault.effort || "medium", activeSettings.catalog)
+    : null;
+  const quotaExhausted = Boolean(fallbackModel && isClaudeQuotaExhausted(activeSettings.quota).exhausted);
   const text = buildDispatchMessage({
     requestId: id,
     effort: reviewEffortSelect.value,
-    model: reviewModelSelect.value,
+    model: chosenModel,
     route: byId("route").value,
     focus: reviewFocusEl.value.trim(),
     catalog: activeSettings.catalog,
+    fallbackModel,
+    quotaExhausted,
   });
   report.hidden = true;
   setPending(id);

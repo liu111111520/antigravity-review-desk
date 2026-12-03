@@ -1,21 +1,6 @@
 import { spawn } from "node:child_process";
-import { access } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { agyBinary, authEnvironment } from "./agy.mjs";
 import { parseAgyModelsOutput } from "./models.mjs";
-
-async function agyBinary() {
-  if (process.env.REVIEW_DESK_AGY_PATH) return process.env.REVIEW_DESK_AGY_PATH;
-  const candidate = process.platform === "win32"
-    ? join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "agy", "bin", "agy.exe")
-    : join(homedir(), ".local", "bin", "agy");
-  try {
-    await access(candidate);
-    return candidate;
-  } catch {
-    return "agy";
-  }
-}
 
 function runAgyModels(executable, { timeoutMs = 15000, signal } = {}) {
   return new Promise((resolve, reject) => {
@@ -24,6 +9,7 @@ function runAgyModels(executable, { timeoutMs = 15000, signal } = {}) {
       return;
     }
     const child = spawn(executable, ["models"], {
+      env: authEnvironment(),
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });

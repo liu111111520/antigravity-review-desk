@@ -56,7 +56,7 @@ Open a task chat and look for **Claude Review** or **Gemini Review** beside the 
 
 ## Use it
 
-1. In **Review Desk → Settings**, select **English** or **简体中文**, then choose a Claude or Gemini reviewer, its thinking level, and a limit of **1–8 rounds**. Model availability depends on your Antigravity account. Use **↻** to resync from `agy models`.
+1. In **Review Desk → Settings**, select **English** or **简体中文**, choose the active reviewer family (**Claude** or **Gemini**), preset both **Claude Default** and **Gemini Default** models with independent thinking levels, keep **Auto-fallback to Gemini** enabled so Claude 5h/weekly quota exhaustion (`0%` / `429`) seamlessly switches to your Gemini preset, and pick **Auto** (default, leader-guided negotiation) or **1–8 rounds**. Model availability depends on your Antigravity account. Use **↻** to resync from `agy models` and `agy usage`.
 2. Turn on **Auto Review**, optionally enter a review focus, and send your task using the normal Antigravity composer. While the switch is on, eligible new turns participate automatically.
 3. Read the findings and final verdict in the original chat. The run ends when both agents agree on the latest revision, hit the configured limit, or need your decision. **Swarm → Members** confirms the actual reviewer model and **Board** shows the review trail.
 
@@ -89,4 +89,4 @@ npm run package
 agy plugin validate --strict ./review-desk.zip
 ```
 
-The package command creates the installable ZIP and its SHA-256 checksum. The source archive GitHub generates automatically is for development. See the [MIT license](LICENSE) and the [Codex](CODEX-LOG.md) and [Antigravity](ANTIGRAVITY-LOG.md) handoff notes.
+The package command creates the installable ZIP and its SHA-256 checksum. The source archive GitHub generates automatically is for development. See the [MIT license](LICENSE).

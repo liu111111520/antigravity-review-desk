@@ -30,10 +30,10 @@ const settings = {
   },
 };
 
-async function agyBinary() {
+export async function agyBinary() {
   if (process.env.REVIEW_DESK_AGY_PATH) return process.env.REVIEW_DESK_AGY_PATH;
-  const standard = process.platform === "win32" && process.env.LOCALAPPDATA
-    ? join(process.env.LOCALAPPDATA, "agy", "bin", "agy.exe")
+  const standard = process.platform === "win32"
+    ? join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "agy", "bin", "agy.exe")
     : join(homedir(), ".local", "bin", "agy");
   try {
     await access(standard);
@@ -57,7 +57,7 @@ async function requirePersonalProfile() {
   }
 }
 
-function authEnvironment() {
+export function authEnvironment() {
   const env = { ...process.env };
   for (const key of [
     "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",
@@ -85,7 +85,7 @@ function runProcess(executable, args, prompt, cwd, signal) {
       child.kill();
     };
     const abort = () => stop("审查已取消。");
-    const timeout = setTimeout(() => stop("Claude 审查超时。可缩小送审范围后重试。"), 115_000);
+    const timeout = setTimeout(() => stop("审查超时。可缩小送审范围后重试。"), 115_000);
     signal?.addEventListener("abort", abort, { once: true });
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
       stdout += chunk;
@@ -127,10 +127,12 @@ export function parseAgyResult({ code, stdout, stderr }) {
       throw new Error("官方 agy 需要登录。请在终端运行 agy，用同一个 Google AI Pro 账号登录，或改用桌面端模式。");
     }
     if (/quota|rate limit|exhausted|\b429\b/i.test(message)) {
-      throw new Error("Antigravity 报告额度或频率限制。请查看该 Claude 模型的剩余额度。");
+      throw Object.assign(new Error("Antigravity 报告额度或频率限制。请查看该审查模型的剩余额度。"), {
+        code: "QUOTA_EXHAUSTED",
+      });
     }
     if (/available models|not recognized|invalid model|not available|model not found/i.test(message)) {
-      throw new Error("当前 agy 账号未提供所选 Claude 模型。请用 agy models 核对。");
+      throw new Error("当前 agy 账号未提供所选审查模型。请用 agy models 核对。");
     }
     throw new Error("官方 agy 没有返回完整审查结果。主对话应保持当前任务状态。");
   }
@@ -150,7 +152,7 @@ export async function runAgyReview(input, signal) {
       writeFile(join(cwd, "review-schema.json"), JSON.stringify(reportSchema)),
     ]);
     const args = [
-      "--agent", agentName, "--model", reviewModel(input.model, input.effort).id,
+      "--agent", agentName, "--model", reviewModel(input.model, input.effort, input.catalog).id,
       "--settings", join(cwd, "review-settings.json"),
       "--json-schema", join(cwd, "review-schema.json"),
       "--input-format", "stream-json", "--output-format", "stream-json",

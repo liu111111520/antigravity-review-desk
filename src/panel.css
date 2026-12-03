@@ -132,6 +132,47 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
 .stack { display: grid; gap: 9px; }
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .card-title { font-size: 13px; font-weight: 630; }
+.sub-label { font-size: 12px; font-weight: 560; color: var(--muted); }
+.sub-row {
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.preset-actions { display: inline-flex; align-items: center; gap: 6px; }
+.preset-card[data-active="true"] {
+  border-color: light-dark(rgba(26, 115, 232, 0.35), rgba(138, 180, 248, 0.32));
+}
+.role-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.role-badge[data-role="active"] {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.role-badge[data-role="fallback"] {
+  color: light-dark(#b45309, #fbbf24);
+  background: light-dark(rgba(217, 119, 6, 0.1), rgba(251, 191, 36, 0.12));
+  border-color: light-dark(rgba(217, 119, 6, 0.25), rgba(251, 191, 36, 0.25));
+}
+.quota-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: light-dark(#b45309, #fbbf24);
+  background: light-dark(rgba(217, 119, 6, 0.12), rgba(251, 191, 36, 0.14));
+}
+.effort-sub {
+  display: grid;
+  gap: 6px;
+  padding-top: 2px;
+}
 
 /* Refresh Icon Button */
 .icon-btn {
@@ -334,6 +375,7 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
   cursor: pointer;
   transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
 }
+.step-auto { flex: 1.5; white-space: nowrap; }
 .tick:hover, .step-btn:hover { background: var(--panel); color: var(--ink); }
 .tick[data-active="true"], .step-btn[data-active="true"] {
   background: var(--accent-bg);

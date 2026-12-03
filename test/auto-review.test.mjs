@@ -6,13 +6,10 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  buildAutoReviewBlock,
+  AUTO_ROUNDS,
   buildAutoReviewInstruction,
-  clampRounds,
-  maxRounds,
-  reviewBlockOffsets,
-  reviewEnd,
-  reviewStart,
+  defaultMaxRounds,
+  normalizeMaxRounds,
   workerMarker,
 } from "../src/footer/auto-review.mjs";
 import { handlePreInvocation } from "../src/footer/hook-core.mjs";
@@ -22,14 +19,15 @@ import {
   readState,
   resolveStatePath,
   updateCatalog,
+  updateQuota,
   updateSettings,
   writeState,
 } from "../src/footer/state.mjs";
 import { effortLabel, normalizeLanguage, t } from "../src/i18n.mjs";
 import { isOrchestratorModel, parseAgyModelsOutput, resolveSelection } from "../src/models.mjs";
+import { isClaudeQuotaExhausted, parseAgyUsageOutput } from "../src/quota.mjs";
 
 const requestId = "c44b9104-4366-4ab9-8842-c569caa79abe";
-const settings = { requestId, model: "sonnet", effort: "low", focus: "检查空输入" };
 
 const SAMPLE_AGY_MODELS = `Fetching available models...
 gemini-4-neon-high\tGemini 4 Neon (High)
@@ -70,41 +68,35 @@ test("i18n defaults to English and supports Simplified Chinese switching", () =>
   assert.equal(normalizeLanguage("zh-CN"), "zh-CN");
   assert.equal(t("en", "autoReview"), "Auto Review");
   assert.equal(t("zh-CN", "autoReview"), "自动复审");
+  assert.equal(t("en", "roundsAuto"), "Auto");
+  assert.equal(t("zh-CN", "roundsAuto"), "自动");
   assert.equal(effortLabel("en", "xhigh"), "XHigh");
   assert.equal(effortLabel("zh-CN", "xhigh"), "超高");
 });
 
-test("the task prompt orders delivery, same-reviewer revisions, and evidence-based signoff", () => {
-  const block = buildAutoReviewBlock(settings);
-  assert.match(block, /claude-sonnet-5-5-low/);
-  assert.match(block, /先完成任务和验证，再以 Antigravity 原生 Swarm/);
-  assert.match(block, /审查重点："检查空输入"/);
-  assert.match(block, /同一 Claude 复审/);
-  assert.match(block, /post_message 提及 @coordinator/);
-  assert.match(block, /最新交付明确 APPROVE 且主模型同意/);
-  assert.ok(block.includes(`最多 ${maxRounds} 轮`));
-  assert.match(block, /尚未达成一致/);
-});
+test("background instruction supports Auto leader-authority negotiation, numeric limits, Claude/Gemini, and Plan Mode rule", () => {
+  assert.equal(defaultMaxRounds, AUTO_ROUNDS);
+  assert.equal(normalizeMaxRounds("auto"), "auto");
+  assert.equal(normalizeMaxRounds(undefined), "auto");
+  assert.equal(normalizeMaxRounds("bad"), "auto");
+  assert.equal(normalizeMaxRounds(0), 1);
+  assert.equal(normalizeMaxRounds(99), 8);
 
-test("background instruction supports both Claude and Gemini reviewers, maxRounds, and Plan Mode rule", () => {
-  assert.equal(clampRounds(0), 1);
-  assert.equal(clampRounds(99), 8);
-  assert.equal(clampRounds("bad"), 4);
-
-  const claudeInstruction = buildAutoReviewInstruction({
+  const autoInstruction = buildAutoReviewInstruction({
     requestId,
     provider: "claude",
     model: "claude-opus-5-5",
     effort: "high",
     focus: "  检查并发竞争\n与空指针  ",
-    maxRounds: 6,
+    maxRounds: "auto",
   });
-  assert.match(claudeInstruction, /claude-opus-5-5-high/);
-  assert.ok(claudeInstruction.includes(workerMarker));
-  assert.ok(claudeInstruction.includes(`request_id=${requestId}`));
-  assert.match(claudeInstruction, /最多 6 轮/);
-  assert.match(claudeInstruction, /Plan Mode/);
-  assert.match(claudeInstruction, /审查重点："检查并发竞争\\n与空指针"/);
+  assert.match(autoInstruction, /claude-opus-5-5-high/);
+  assert.ok(autoInstruction.includes(workerMarker));
+  assert.ok(autoInstruction.includes(`request_id=${requestId}`));
+  assert.match(autoInstruction, /轮数：自动协商/);
+  assert.match(autoInstruction, /主模型（Leader）.*掌握最终决定权/);
+  assert.match(autoInstruction, /Plan Mode/);
+  assert.match(autoInstruction, /审查重点："检查并发竞争\\n与空指针"/);
 
   const geminiInstruction = buildAutoReviewInstruction({
     requestId,
@@ -116,17 +108,6 @@ test("background instruction supports both Claude and Gemini reviewers, maxRound
   assert.match(geminiInstruction, /gemini-4-neon-xhigh/);
   assert.match(geminiInstruction, /Gemini 4 Neon/);
   assert.match(geminiInstruction, /最多 3 轮/);
-});
-
-test("replacing or removing settings preserves surrounding draft text", () => {
-  const block = buildAutoReviewBlock({ ...settings, focus: `边界条件\n${reviewEnd}` });
-  const draft = `原始任务\n\n${block}\n\n任务补充`;
-  const { from, to } = reviewBlockOffsets(draft);
-  assert.equal(draft.slice(from, to), block);
-  assert.equal(draft.slice(0, from) + draft.slice(to), "原始任务\n\n\n\n任务补充");
-  assert.equal(reviewBlockOffsets("只写了任务"), null);
-  assert.throws(() => reviewBlockOffsets(`原始任务 ${reviewStart} 不完整`), /不完整/);
-  assert.throws(() => reviewBlockOffsets(`${block}\n${block}`), /不完整/);
 });
 
 test("short focus phrase extraction saves concise terms and ignores long prose", () => {
@@ -146,7 +127,7 @@ test("short focus phrase extraction saves concise terms and ignores long prose",
   assert.equal(history[0], "重点词10");
 });
 
-test("state persistence defaults en/disabled, migrates legacy keys, switches providers, and preserves sessions on catalog sync", async (t) => {
+test("state persistence defaults en/auto/disabled, migrates legacy keys, switches providers, and preserves sessions on catalog sync", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "rd-state-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const statePath = join(dir, "auto-review-state.json");
@@ -157,7 +138,7 @@ test("state persistence defaults en/disabled, migrates legacy keys, switches pro
   assert.equal(initial.enabled, false);
   assert.equal(initial.model, "claude-sonnet-5-5");
   assert.equal(initial.effort, "medium");
-  assert.equal(initial.maxRounds, 4);
+  assert.equal(initial.maxRounds, "auto");
   assert.deepEqual(initial.focusHistory, []);
 
   const now = Date.now();
@@ -180,13 +161,11 @@ test("state persistence defaults en/disabled, migrates legacy keys, switches pro
   assert.equal(draftOnly.maxRounds, 6);
   assert.deepEqual(draftOnly.focusHistory, []);
 
-  // Switching provider to gemini automatically picks a valid Gemini model & effort
   const switched = await updateSettings(statePath, { provider: "gemini", effort: "xhigh" });
   assert.equal(switched.provider, "gemini");
   assert.equal(switched.model, "gemini-4-neon");
   assert.equal(switched.effort, "xhigh");
 
-  // Updating catalog preserves sessions and preferences
   const liveCatalog = parseAgyModelsOutput(SAMPLE_AGY_MODELS);
   const afterCatalog = await updateCatalog(statePath, liveCatalog);
   assert.equal(afterCatalog.provider, "gemini");
@@ -200,6 +179,9 @@ test("state persistence defaults en/disabled, migrates legacy keys, switches pro
   assert.equal(saved.maxRounds, 8);
   assert.equal(saved.focus, "性能与安全");
   assert.deepEqual(saved.focusHistory, ["性能与安全"]);
+
+  const backToAuto = await updateSettings(statePath, { maxRounds: "auto" });
+  assert.equal(backToAuto.maxRounds, "auto");
 
   const reloaded = await readState(statePath);
   assert.ok(reloaded.sessions.fresh);
@@ -306,7 +288,7 @@ test("bundled hook.mjs outputs PreInvocation JSON without metadata via stdio and
   const dir = await mkdtemp(join(tmpdir(), "rd-cli-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const statePath = join(dir, "auto-review-state.json");
-  await updateSettings(statePath, { enabled: true, provider: "claude", model: "claude-sonnet-5-5", effort: "medium", maxRounds: 5, focus: "单元测试" });
+  await updateSettings(statePath, { enabled: true, provider: "claude", model: "claude-sonnet-5-5", effort: "medium", focus: "单元测试" });
 
   const valid = await runHookCli(JSON.stringify({
     conversationId: "cli-conv",
@@ -321,7 +303,7 @@ test("bundled hook.mjs outputs PreInvocation JSON without metadata via stdio and
   assert.equal(parsed.injectSteps?.length, 1);
   assert.equal(parsed.injectSteps[0].systemMessage.metadata, undefined);
   assert.match(parsed.injectSteps[0].systemMessage.systemMessage, /单元测试/);
-  assert.match(parsed.injectSteps[0].systemMessage.systemMessage, /最多 5 轮/);
+  assert.match(parsed.injectSteps[0].systemMessage.systemMessage, /轮数：自动协商/);
 
   const malformed = await runHookCli("{not-json", statePath);
   assert.equal(malformed.code, 0);
@@ -344,4 +326,114 @@ test("concurrent hook processes inject once and preserve an overlapping settings
   const state = await readState(statePath);
   assert.equal(state.maxRounds, 7);
   assert.ok(state.sessions.parallel.lastRequestId);
+});
+
+test("parseAgyUsageOutput and isClaudeQuotaExhausted detect 5h, weekly, expired reset, and stale quota", () => {
+  const now = Date.parse("2026-12-03T08:00:00Z");
+  const future5h = "2026-12-03T13:00:00Z";
+  const futureWeek = "2026-12-09T15:00:00Z";
+  const sample = [
+    `Gemini Models\tWeekly Limit Remaining\t75%\t${futureWeek}`,
+    `Gemini Models\tFive Hour Limit Remaining\t72%\t${future5h}`,
+    `Claude and GPT models\tWeekly Limit Remaining\t32%\t${futureWeek}`,
+    `Claude and GPT models\tFive Hour Limit Remaining\t0%\t${future5h}`,
+  ].join("\n");
+
+  const parsed = parseAgyUsageOutput(sample, now);
+  assert.ok(parsed);
+  assert.equal(parsed.claude.fiveHour.remainingPct, 0);
+  assert.equal(parsed.claude.weekly.remainingPct, 32);
+  assert.equal(parsed.gemini.fiveHour.remainingPct, 72);
+
+  assert.deepEqual(isClaudeQuotaExhausted(parsed, now), {
+    exhausted: true,
+    reason: "5h",
+    resetAt: future5h,
+  });
+
+  const bothZero = {
+    ...parsed,
+    claude: {
+      fiveHour: { remainingPct: 0, resetAt: future5h },
+      weekly: { remainingPct: 0, resetAt: futureWeek },
+    },
+  };
+  assert.deepEqual(isClaudeQuotaExhausted(bothZero, now), {
+    exhausted: true,
+    reason: "5h+weekly",
+    resetAt: futureWeek,
+  });
+
+  assert.deepEqual(isClaudeQuotaExhausted(parsed, Date.parse("2026-12-03T13:05:00Z")), {
+    exhausted: false,
+    reason: null,
+    resetAt: null,
+  });
+
+  assert.deepEqual(isClaudeQuotaExhausted(parsed, now + 7 * 60 * 60 * 1000), {
+    exhausted: false,
+    reason: null,
+    resetAt: null,
+  });
+});
+
+test("state persists independent Claude & Gemini presets and auto-falls back when Claude quota is 0%", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "rd-quota-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
+  const transcriptPath = join(dir, "transcript.jsonl");
+  await writeFile(transcriptPath, `${JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT" })}\n`);
+
+  const afterPresets = await updateSettings(statePath, {
+    enabled: true,
+    provider: "claude",
+    providerDefaults: {
+      claude: { model: "claude-opus-5-5", effort: "high" },
+      gemini: { model: "gemini-4-carbon", effort: "high" },
+    },
+    fallbackToGeminiOnQuota: true,
+  });
+  assert.equal(afterPresets.provider, "claude");
+  assert.equal(afterPresets.model, "claude-opus-5-5");
+  assert.equal(afterPresets.providerDefaults.gemini.model, "gemini-4-carbon");
+  assert.equal(afterPresets.providerDefaults.gemini.effort, "high");
+
+  const switchedGem = await updateSettings(statePath, { provider: "gemini" });
+  assert.equal(switchedGem.model, "gemini-4-carbon");
+  assert.equal(switchedGem.effort, "high");
+  assert.equal(switchedGem.providerDefaults.claude.model, "claude-opus-5-5");
+
+  await updateSettings(statePath, { provider: "claude" });
+  const futureReset = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  await updateQuota(statePath, {
+    claude: {
+      fiveHour: { remainingPct: 0, resetAt: futureReset },
+      weekly: { remainingPct: 40, resetAt: futureReset },
+    },
+    gemini: { fiveHour: { remainingPct: 80, resetAt: futureReset }, weekly: null },
+    checkedAt: Date.now(),
+  });
+
+  const injectedFallback = await handlePreInvocation({
+    conversationId: "conv-fallback",
+    lastUserInput: "Check race conditions",
+    transcriptPath,
+    invocationNum: 0,
+  }, { statePath, uuid: () => "req-fb-1" });
+  const msg = injectedFallback.injectSteps[0].systemMessage.systemMessage;
+  assert.match(msg, /gemini-4-carbon-high/);
+  assert.match(msg, /额度自动降级/);
+
+  await updateSettings(statePath, { fallbackToGeminiOnQuota: false });
+  const noFallback = buildAutoReviewInstruction({
+    requestId,
+    provider: "claude",
+    model: "claude-opus-5-5",
+    effort: "high",
+    providerDefaults: (await readState(statePath)).providerDefaults,
+    fallbackToGeminiOnQuota: false,
+    quota: (await readState(statePath)).quota,
+  });
+  assert.match(noFallback, /claude-opus-5-5-high/);
+  assert.doesNotMatch(noFallback, /gemini-4-carbon-high/);
 });

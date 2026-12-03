@@ -56,7 +56,7 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 
 ## 使用
 
-1. 在 **Review Desk → 设置** 选择 **简体中文**或 **English**，再选 Claude 或 Gemini 审查员、思考强度、以及 **1–8 轮**的上限。具体模型取决于你的 Antigravity 账号，可点 **↻** 通过 `agy models` 同步。
+1. 在 **Review Desk → 设置** 选择 **简体中文**或 **English**，选择主审系列（**Claude** 或 **Gemini**），分别为 **Claude 默认审阅** 和 **Gemini 默认审阅** 预设默认模型与思考强度；建议保持开启 **Claude 额度耗尽自动切 Gemini**（当 Claude 5h/周额度耗尽或返回 `429` 时自动切换至预设 Gemini 审查员），并选择 **自动**（默认，主模型主导按需协商）或 **1–8 轮**。具体模型取决于你的 Antigravity 账号，可点 **↻** 通过 `agy models` 与 `agy usage` 同步。
 2. 开启 **自动复审**，按需填写审查重点，然后用原来的输入框发送任务。开关开启期间，符合条件的新任务会自动参与。
 3. 在同一对话查看建议与最终结论。双方对最新版达成一致、达到轮数上限或需要你决定时，主模型会结束复审。**Swarm → Members** 可核对实际模型，**Board** 可查每轮消息。
 
@@ -89,4 +89,4 @@ npm run package
 agy plugin validate --strict ./review-desk.zip
 ```
 
-打包命令生成可安装的 ZIP 和 SHA-256 校验文件。GitHub 自动生成的 Source code 压缩包适合开发使用。[MIT 许可证](LICENSE) · [Codex 交接日志](CODEX-LOG.md) · [Antigravity 交接日志](ANTIGRAVITY-LOG.md)
+打包命令生成可安装的 ZIP 和 SHA-256 校验文件。GitHub 自动生成的 Source code 压缩包适合开发使用。[MIT 许可证](LICENSE)

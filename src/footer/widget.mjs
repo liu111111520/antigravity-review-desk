@@ -1,6 +1,7 @@
 import { effortLabel, normalizeLanguage, providerName, t } from "../i18n.mjs";
 import { DEFAULT_CATALOG, normalizeCatalog, PROVIDERS, resolveSelection } from "../models.mjs";
-import { maxFocusLength } from "./auto-review.mjs";
+import { isClaudeQuotaExhausted, normalizeQuota } from "../quota.mjs";
+import { maxFocusLength, normalizeMaxRounds } from "./auto-review.mjs";
 import css from "./widget.css";
 
 const conversations = '[data-testid="conversation-view"]';
@@ -173,8 +174,14 @@ const state = {
   enabled: false,
   model: "claude-sonnet-5-5",
   effort: "medium",
+  providerDefaults: {
+    claude: { model: "claude-sonnet-5-5", effort: "medium" },
+    gemini: { model: "gemini-4-neon", effort: "medium" },
+  },
+  fallbackToGeminiOnQuota: true,
+  quota: null,
   focus: "",
-  maxRounds: 4,
+  maxRounds: "auto",
   focusHistory: [],
   catalog: DEFAULT_CATALOG,
 };
@@ -293,7 +300,33 @@ function renderState({ skipFocusValue = false } = {}) {
   effortLabelEl.textContent = t(l, "thinking");
   focusLabelEl.textContent = t(l, "focusLabel");
   clearFocusBtn.textContent = t(l, "clear");
-  usageEl.textContent = t(l, "tooltip", { provider: brand, n: state.maxRounds });
+  const quotaStatus = state.provider === "claude" && state.fallbackToGeminiOnQuota
+    ? isClaudeQuotaExhausted(state.quota)
+    : { exhausted: false, reason: null };
+  let gemFallback = null;
+  let fallbackHint = "";
+  if (quotaStatus.exhausted) {
+    gemFallback = resolveSelection(catalog, {
+      provider: "gemini",
+      model: state.providerDefaults?.gemini?.model,
+      effort: state.providerDefaults?.gemini?.effort,
+    });
+    const reasonText = quotaStatus.reason === "5h"
+      ? t(l, "reason5h")
+      : quotaStatus.reason === "weekly"
+        ? t(l, "reasonWeekly")
+        : t(l, "reasonBoth");
+    fallbackHint = t(l, "footerFallbackHint", {
+      reason: reasonText,
+      model: gemFallback.label,
+      effort: effortLabel(l, gemFallback.effortKey),
+    });
+    usageEl.textContent = fallbackHint;
+  } else {
+    usageEl.textContent = state.maxRounds === "auto"
+      ? t(l, "tooltipAuto", { provider: brand })
+      : t(l, "tooltip", { provider: brand, n: state.maxRounds });
+  }
   if (focusInput) focusInput.placeholder = t(l, "focusPlaceholder");
 
   // Dynamic model selector for active provider
@@ -363,10 +396,15 @@ function renderState({ skipFocusValue = false } = {}) {
     return btn;
   }));
 
-  presetTag.textContent = `${resolved.label} · ${efText}`;
-  trigger.title = state.enabled
-    ? t(l, "triggerWithPreset", { provider: brand, model: resolved.label, effort: efText })
-    : baseTitle;
+  if (quotaStatus.exhausted && gemFallback) {
+    presetTag.textContent = `→ ${gemFallback.label} · ${effortLabel(l, gemFallback.effortKey)}`;
+    trigger.title = fallbackHint;
+  } else {
+    presetTag.textContent = `${resolved.label} · ${efText}`;
+    trigger.title = state.enabled
+      ? t(l, "triggerWithPreset", { provider: brand, model: resolved.label, effort: efText })
+      : baseTitle;
+  }
 
   if (!skipFocusValue && focusInput && focusInput.value !== state.focus) {
     focusInput.value = state.focus;
@@ -674,7 +712,15 @@ globalThis.__reviewDeskFooter = {
     if (typeof next.enabled === "boolean") state.enabled = next.enabled;
     if (typeof next.model === "string" && next.model.trim()) state.model = next.model;
     if (typeof next.effort === "string" && next.effort.trim()) state.effort = next.effort;
-    if (Number.isFinite(Number(next.maxRounds))) state.maxRounds = Math.max(1, Math.min(8, Math.round(Number(next.maxRounds))));
+    if (next.providerDefaults && typeof next.providerDefaults === "object") {
+      state.providerDefaults = {
+        claude: { ...state.providerDefaults.claude, ...(next.providerDefaults.claude || {}) },
+        gemini: { ...state.providerDefaults.gemini, ...(next.providerDefaults.gemini || {}) },
+      };
+    }
+    if (typeof next.fallbackToGeminiOnQuota === "boolean") state.fallbackToGeminiOnQuota = next.fallbackToGeminiOnQuota;
+    if (Object.hasOwn(next, "quota")) state.quota = normalizeQuota(next.quota);
+    if (next.maxRounds !== undefined) state.maxRounds = normalizeMaxRounds(next.maxRounds);
     if (Array.isArray(next.focusHistory)) state.focusHistory = next.focusHistory;
     const isTypingFocus = Boolean(focusInput && focusInput.ownerDocument?.activeElement === focusInput);
     if (typeof next.focus === "string" && !isTypingFocus && focusDebounce == null) {
