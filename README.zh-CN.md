@@ -80,9 +80,17 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 
 ## 真实 Antigravity 复审日志
 
-这次真实的双轮协作要区分空字符串和合法的整数 0。Swarm 看板 **#2** 是 Claude Sonnet 的首轮审查，指出初稿混淆了两个输入。Gemini 修订后，同一位审查员在 **#4** 确认通过。截图裁掉了请求 ID、时间和无关对话。
+这是 Review Desk 当时开发双语界面、Claude／Gemini 审查员切换和实时模型列表的真实 Antigravity 主对话原图。
 
-![Antigravity 原生 Swarm 看板原图节选，首轮要求修改，第二轮通过，成员列表显示 Claude Sonnet 5.5 低强度](docs/media/swarm-review-log.png)
+1. Gemini 启动只读审查员 **Claude Sonnet 5.5 Medium**。
+2. Claude 首轮给出通过结论，同时提出三项优化建议。
+3. Gemini 采纳建议、验证改动，再把修订版交给同一位审查员复查。
+
+![标注了启动只读审查员、收到首轮反馈，以及验证改动后送交第二轮复审的 Antigravity 主对话时间线](docs/media/antigravity-review-timeline.png)
+
+**4. 第二轮确认通过。** 主对话记录了双方达成一致，以及本轮采纳的三项修改。
+
+![Antigravity 主对话的后台自动复审报告，显示两轮复审、三项已采纳的修订，以及高亮的第二轮通过结论](docs/media/antigravity-review-result.png)
 
 ## 从源码构建
 

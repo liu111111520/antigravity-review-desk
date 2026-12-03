@@ -80,9 +80,17 @@ The demo and settings screenshot use the shipped Review Desk interface with a sa
 
 ## Real Antigravity review log
 
-This is from a previous two-round collaboration in Antigravity. The task was to distinguish empty input from the valid integer zero. The Swarm board shows the same Claude Sonnet reviewer asking for a change in **#2**, then approving Gemini’s revision in **#4**. The crop removes request IDs, timestamps, and unrelated conversations.
+These are full-resolution screenshots from the Antigravity task that added language switching, Claude and Gemini reviewer selection, and live model updates to Review Desk.
 
-![Original Antigravity Swarm excerpts showing review posts #2 and #4: round one requests changes, round two approves, and Members identifies Claude Sonnet 5.5 Low](docs/media/swarm-review-log.png)
+1. Gemini starts a read-only **Claude Sonnet 5.5 Medium** reviewer.
+2. The first report approves the delivery and suggests three refinements.
+3. Gemini applies the suggestions, verifies the changes, and sends the revision to the same reviewer.
+
+![Annotated Antigravity task timeline, with callouts for reviewer launch, first feedback, and the verified revision sent for a second review](docs/media/antigravity-review-timeline.png)
+
+**4. The second review approves the revision.** The main chat records consensus and lists what changed.
+
+![Antigravity main-chat report showing both rounds, the three refinements, and the highlighted final approval of version 0.6.0-r2](docs/media/antigravity-review-result.png)
 
 ## Build from source
 
