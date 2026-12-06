@@ -117,6 +117,17 @@ export function buildDispatchMessage({
   const reviewerBrand = providerName(selected.provider);
   const fields = `request_id="${requestId}", model="${selected.modelKey}", effort="${selected.effortKey}"`;
   const reviewFocus = focus ? `\n用户指定的审查重点：${focus}` : "";
+  if (selected.provider === "codex") {
+    return [
+      "我从 Review Desk 发起了一次当前任务审查。",
+      reviewContext,
+      `审查模型必须是外部 Codex Harness 的 ${selected.label}强度（Codex CLI: model="${selected.modelKey}", effort="${selected.effortKey}"）。`,
+      "维持本对话的模型和任务。仅收集当前任务相关材料，排除密钥、凭据和无关改动；审查员只提供建议，当前对话负责验证判断。",
+      `全程使用以下字段关联请求：${fields}。`,
+    ].join("\n") + `${reviewFocus}
+请收集任务目标、当前方案或相关 diff、已知测试结果和材料缺口。调用 Review Desk（review-desk_desk）的 ${TOOL_NAME} MCP 工具，将 action 设为 "run_cli_review"，带上关联字段和 evidence（实际材料，最多 36000 字符）、focus（如有）；工具将调用本地只读 Codex CLI 完成外部审查。一个请求只送审一次，不要使用 Antigravity Swarm 冒充 GPT 模型。
+${handoff}`;
+  }
   const canFallback = Boolean(selected.provider === "claude" && fallbackModel && fallbackModel.provider === "gemini");
   const directFallback = canFallback && quotaExhausted;
   const activeTargetBrand = directFallback ? "Gemini" : reviewerBrand;

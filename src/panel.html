@@ -56,7 +56,7 @@
             <span class="card-title" id="lbl-provider">Reviewer</span>
             <span class="quota-pill" id="quota-status-pill" hidden></span>
           </div>
-          <div class="seg" id="setting-provider-seg" style="--seg-count: 2; --seg-index: 0">
+          <div class="seg" id="setting-provider-seg" style="--seg-count: 3; --seg-index: 0">
             <span class="seg-pill" aria-hidden="true"></span>
             <label class="seg-item">
               <input type="radio" name="setting-provider" value="claude" checked>
@@ -65,6 +65,10 @@
             <label class="seg-item">
               <input type="radio" name="setting-provider" value="gemini">
               <span>Gemini</span>
+            </label>
+            <label class="seg-item">
+              <input type="radio" name="setting-provider" value="codex">
+              <span>Codex</span>
             </label>
           </div>
           <div class="switch-row sub-row">
@@ -124,6 +128,28 @@
           </div>
         </div>
 
+        <div class="card stack preset-card" id="preset-codex" data-active="false">
+          <div class="card-header">
+            <span class="card-title" id="lbl-codex-default">Codex · GPT Default</span>
+            <span class="role-badge" id="codex-role-badge" data-role="external">Codex CLI</span>
+          </div>
+          <div class="seg" id="codex-model-seg" style="--seg-count: 2; --seg-index: 0"></div>
+          <div class="effort-sub effort-card" id="codex-effort-wrap" data-effort="medium">
+            <div class="card-header">
+              <label class="sub-label" id="lbl-codex-effort" for="codex-effort">Thinking</label>
+              <output class="badge" id="codex-effort-badge" for="codex-effort">Med</output>
+            </div>
+            <div class="slider-wrap" style="--progress: 20%">
+              <div class="slider-track" aria-hidden="true">
+                <div class="slider-fill"></div>
+                <div class="slider-dots" id="codex-effort-dots"></div>
+              </div>
+              <input id="codex-effort" type="range" min="0" max="5" step="1" value="1" aria-valuetext="Med">
+            </div>
+            <div class="ticks" id="codex-effort-ticks" role="group" aria-label="Thinking"></div>
+          </div>
+        </div>
+
         <div class="card stack">
           <div class="card-header">
             <label class="card-title" id="lbl-rounds" for="setting-rounds">Max Rounds</label>
@@ -174,7 +200,7 @@
           <label><span id="lbl-review-focus">Focus</span>
             <textarea id="focus" rows="2" maxlength="600" placeholder="Add focus…"></textarea>
           </label>
-          <details>
+          <details id="review-route-details">
             <summary id="lbl-route-summary">Route</summary>
             <label class="backend"><span id="lbl-route">Backend</span>
               <select id="route">
@@ -183,6 +209,7 @@
               </select>
             </label>
           </details>
+          <p class="note" id="codex-route-note" hidden>Codex CLI (External Harness)</p>
           <button class="primary-btn" id="submit" type="submit">Request Review</button>
         </fieldset>
       </form>

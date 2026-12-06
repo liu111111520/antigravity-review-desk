@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { agyBinary, authEnvironment } from "./agy.mjs";
+import { fetchCodexModels } from "./codex.mjs";
 import { parseAgyModelsOutput } from "./models.mjs";
 
 function runAgyModels(executable, { timeoutMs = 15000, signal } = {}) {
@@ -60,11 +61,30 @@ function runAgyModels(executable, { timeoutMs = 15000, signal } = {}) {
 }
 
 export async function fetchLiveModelCatalog(options = {}) {
-  const executable = await agyBinary();
-  const stdout = await runAgyModels(executable, options);
-  const parsed = parseAgyModelsOutput(stdout);
-  if (!parsed) {
-    throw new Error("No Claude or Gemini models returned by agy models.");
+  const [agySettled, codexSettled] = await Promise.allSettled([
+    (async () => {
+      const executable = await agyBinary();
+      const stdout = await runAgyModels(executable, options);
+      const parsed = parseAgyModelsOutput(stdout);
+      if (!parsed) throw new Error("No Claude or Gemini models returned by agy models.");
+      return parsed;
+    })(),
+    fetchCodexModels(options),
+  ]);
+
+  const agyParsed = agySettled.status === "fulfilled" ? agySettled.value : null;
+  const codexParsed = codexSettled.status === "fulfilled" ? codexSettled.value : null;
+
+  if (!agyParsed && !codexParsed) {
+    const agyErr = agySettled.status === "rejected" ? agySettled.reason?.message : "";
+    const codexErr = codexSettled.status === "rejected" ? codexSettled.reason?.message : "";
+    throw new Error([agyErr, codexErr].filter(Boolean).join("; ") || "Failed to refresh models.");
   }
-  return parsed;
+
+  return {
+    claude: agyParsed?.claude ?? null,
+    gemini: agyParsed?.gemini ?? null,
+    codex: codexParsed ?? null,
+    updatedAt: Date.now(),
+  };
 }

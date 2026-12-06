@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS = {
   providerDefaults: {
     claude: { model: "claude-sonnet-5-5", effort: "medium" },
     gemini: { model: "gemini-4-neon", effort: "medium" },
+    codex: { model: "gpt-6.2-sol", effort: "medium" },
   },
   fallbackToGeminiOnQuota: true,
   quota: null,
@@ -250,10 +251,9 @@ export async function mutateState(statePath, change) {
 
 export async function updateSettings(statePath, patch = {}, { recordFocus = false } = {}) {
   const saved = await mutateState(statePath, (current) => {
-    const mergedDefaults = {
-      claude: { ...current.providerDefaults.claude, ...(patch.providerDefaults?.claude || {}) },
-      gemini: { ...current.providerDefaults.gemini, ...(patch.providerDefaults?.gemini || {}) },
-    };
+    const mergedDefaults = Object.fromEntries(
+      PROVIDERS.map((prov) => [prov, { ...current.providerDefaults[prov], ...(patch.providerDefaults?.[prov] || {}) }]),
+    );
     const merged = { ...current, ...patch, providerDefaults: mergedDefaults };
     const nextProvider = PROVIDERS.includes(patch.provider) ? patch.provider : current.provider;
     if (patch.provider && patch.provider !== current.provider) {
@@ -277,7 +277,17 @@ export async function updateSettings(statePath, patch = {}, { recordFocus = fals
 }
 
 export async function updateCatalog(statePath, freshCatalog) {
-  return updateSettings(statePath, { catalog: normalizeCatalog(freshCatalog) });
+  const saved = await mutateState(statePath, (current) => {
+    const mergedCatalog = normalizeCatalog({
+      claude: freshCatalog?.claude ?? current.catalog.claude,
+      gemini: freshCatalog?.gemini ?? current.catalog.gemini,
+      codex: freshCatalog?.codex ?? current.catalog.codex,
+      updatedAt: Number.isFinite(freshCatalog?.updatedAt) ? freshCatalog.updatedAt : Date.now(),
+    });
+    const next = sanitizeSettings({ ...current, catalog: mergedCatalog });
+    return { ...current, ...next, updatedAt: Math.max(Date.now(), current.updatedAt + 1) };
+  });
+  return publicSettings(saved);
 }
 
 export async function updateQuota(statePath, freshQuota) {

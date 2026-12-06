@@ -60,6 +60,19 @@ export function buildAutoReviewInstruction({
   const roundsLabel = isAuto ? "轮数：自动协商" : `最多 ${rounds} 轮`;
   const emphasis = sanitizeFocus(focus);
 
+  if (reviewer.provider === "codex") {
+    const codexClosingRule = isAuto
+      ? `主模型（Leader）与外部 Codex GPT 审查员按需多轮协商并验证修改，每轮递增调用的 request_id 后缀（${requestId}-r1、${requestId}-r2...），由主模型掌握最终决定权：当 GPT 对最新交付明确 APPROVE 且主模型同意时达成一致；若主模型经证据核实确认关键问题已收敛且继续迭代无实质收益，或出现重复分歧、权限/额度受阻、需用户决定时，主模型应明确说明是否结束复审及理由，避免无意义循环。保留原有权限与审批。最终在当前对话汇报实际模型、有效轮次、来源（Codex CLI）与结论。`
+      : `主模型核实建议并在用户授权内修改验证后再次调用 run_cli_review 复审（request_id 递增为 ${requestId}-r2 等）。仅当 GPT 对最新交付明确 APPROVE 且主模型同意时才报告达成一致。总计最多 ${rounds} 轮；无进展、受阻或需用户决定时报告“尚未达成一致”。保留原有权限与审批。最终在当前对话汇报实际模型、有效轮次、来源（Codex CLI）与结论。`;
+    return [
+      `【必须执行：Review Desk 后台自动复审】目标审查员：${reviewer.fullLabel} · ${effortText}（Codex CLI: ${reviewer.modelKey} / effort=${reviewer.effortKey}） · request_id=${requestId} · ${roundsLabel}`,
+      emphasis ? `审查重点：${JSON.stringify(emphasis)}` : "",
+      `仅针对本条用户任务生效。请加载技能 ${autoReviewSkill}。如果你当前处于 Plan Mode（规划模式），必须在最终执行计划的收尾阶段明确纳入本外部 Codex GPT 复审与修订闭环，绝不能跳过。`,
+      `先完成本条任务交付与可行验证（需用户审批的步骤留待批准），再收集当前任务目标、实施方案或相关代码差异、验证结果（排除密钥与无关信息，最多 36000 字符），调用 Review Desk（review-desk_desk）的 review_desk MCP 工具（action="run_cli_review"）提交给外部只读 Codex CLI：request_id="${requestId}-r1"、model="${reviewer.modelKey}"、effort="${reviewer.effortKey}"${emphasis ? `、focus=${JSON.stringify(emphasis)}` : ""}。不要启动 Antigravity Swarm 冒充 GPT 模型。`,
+      codexClosingRule,
+    ].filter(Boolean).join("\n");
+  }
+
   let fallbackNotice = "";
   let runtimeFallbackRule = "";
   if (quotaStatus.exhausted) {

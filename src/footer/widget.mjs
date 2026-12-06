@@ -177,6 +177,7 @@ const state = {
   providerDefaults: {
     claude: { model: "claude-sonnet-5-5", effort: "medium" },
     gemini: { model: "gemini-4-neon", effort: "medium" },
+    codex: { model: "gpt-6.2-sol", effort: "medium" },
   },
   fallbackToGeminiOnQuota: true,
   quota: null,
@@ -362,8 +363,8 @@ function renderState({ skipFocusValue = false } = {}) {
   const effortIdx = Math.max(0, currentEfforts.findIndex((e) => e.key === state.effort));
   const effortKey = currentEfforts[effortIdx]?.key ?? "medium";
   const efText = effortLabel(l, effortKey);
-  const topEffort = effortKey === "max" || effortKey === "xhigh";
-  const topModel = /opus|neon|hydrogen/i.test(state.model);
+  const topEffort = effortKey === "ultra" || effortKey === "max" || effortKey === "xhigh";
+  const topModel = /opus|neon|hydrogen|sol|astra/i.test(state.model);
   const overdrive = topEffort && topModel;
   host.toggleAttribute("data-overdrive", overdrive);
 
@@ -383,6 +384,7 @@ function renderState({ skipFocusValue = false } = {}) {
     return dot;
   }));
 
+  ticksEl.dataset.dense = String(currentEfforts.length >= 5);
   ticksEl.replaceChildren(...currentEfforts.map((ef, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -713,10 +715,9 @@ globalThis.__reviewDeskFooter = {
     if (typeof next.model === "string" && next.model.trim()) state.model = next.model;
     if (typeof next.effort === "string" && next.effort.trim()) state.effort = next.effort;
     if (next.providerDefaults && typeof next.providerDefaults === "object") {
-      state.providerDefaults = {
-        claude: { ...state.providerDefaults.claude, ...(next.providerDefaults.claude || {}) },
-        gemini: { ...state.providerDefaults.gemini, ...(next.providerDefaults.gemini || {}) },
-      };
+      state.providerDefaults = Object.fromEntries(
+        PROVIDERS.map((prov) => [prov, { ...state.providerDefaults[prov], ...(next.providerDefaults?.[prov] || {}) }]),
+      );
     }
     if (typeof next.fallbackToGeminiOnQuota === "boolean") state.fallbackToGeminiOnQuota = next.fallbackToGeminiOnQuota;
     if (Object.hasOwn(next, "quota")) state.quota = normalizeQuota(next.quota);

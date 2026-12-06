@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [安装步骤](#安装) · [下载插件 ZIP](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
 
-**Review Desk 是 Antigravity 的自动复审插件，Claude 和 Gemini 都可以担任审查员。** 两个系列都支持单独选择型号和思考强度。主模型完成任务后，通过 Antigravity 原生 Swarm 请独立的只读审查员检查结果，再核实建议、修改并交回同一审查员复查。
+**Review Desk 是 Antigravity 的自动复审插件，支持 Antigravity 内置 Claude / Gemini 以及外部 Codex 最新 GPT 模型（如 GPT-6.2-Sol / GPT-6.2-Astra）担任独立审查员。** 三个系列各自持久化默认型号与思考强度：Claude / Gemini 通过 Antigravity 原生只读 Swarm 复审（支持 Claude 5h/周额度耗尽自动切 Gemini），Codex GPT 通过本地只读 `codex` CLI 作为外部 Harness 执行审查；且当 Antigravity 中的 Claude/Gemini 或 Codex 中的 GPT 模型后续更新发布时，模型列表都会自动同步跟进。
 
 ![Review Desk 操作动图：开启自动复审，在设置中从 Claude 切到 Gemini，然后选择 Gemini Hydrogen、调整思考强度并填写重点](docs/media/review-desk-demo.gif)
 
@@ -56,9 +56,10 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 
 ## 使用
 
-1. 在 **Review Desk → 设置** 选择 **简体中文**或 **English**，选择主审系列（**Claude** 或 **Gemini**），分别为 **Claude 默认审阅** 和 **Gemini 默认审阅** 预设默认模型与思考强度；建议保持开启 **Claude 额度耗尽自动切 Gemini**（当 Claude 5h/周额度耗尽或返回 `429` 时自动切换至预设 Gemini 审查员），并选择 **自动**（默认，主模型主导按需协商）或 **1–8 轮**。具体模型取决于你的 Antigravity 账号，可点 **↻** 通过 `agy models` 与 `agy usage` 同步。
-2. 开启 **自动复审**，按需填写审查重点，然后用原来的输入框发送任务。开关开启期间，符合条件的新任务会自动参与。
-3. 在同一对话查看建议与最终结论。双方对最新版达成一致、达到轮数上限或需要你决定时，主模型会结束复审。**Swarm → Members** 可核对实际模型，**Board** 可查每轮消息。
+1. 在 **Review Desk → 设置** 选择 **简体中文**或 **English**，选择主审系列（**Claude**、**Gemini** 或 **Codex**），并分别为 **Claude 默认审阅**、**Gemini 默认审阅** 和 **Codex · GPT 默认审阅** 预设型号与思考强度（GPT 最新代次如 `6.2 Sol` / `6.2 Astra` 支持 `Low` 至 `Ultra`）。建议保持开启 **Claude 额度耗尽自动切 Gemini**，协商轮数可选 **自动**（默认，主模型主导按需协商）或 **1–8 轮**。
+2. **双 Harness 模型自动更新**：Antigravity 模型列表（Claude / Gemini，源自 `agy models`）与 Codex 最新代次 GPT 模型列表（源自 `codex debug models` 与 `~/.codex/models_cache.json`，自动过滤只保留最新可见 GPT 代次）会在 Sidecar 启动、桌面重连、每 6 小时、设置页打开检测到过期或点击 **↻** 时自动并发刷新——后续无论 Antigravity 更新 Claude/Gemini 还是 Codex 推出新一代 GPT，都会自动同步。
+3. 开启 **自动复审**，按需填写审查重点，然后用原来的输入框发送任务。Claude / Gemini 通过原生 Swarm 复审；选择 Codex GPT 时通过本地只读 `codex exec` 外部 Harness 执行多轮闭环复审。
+4. 在同一对话查看建议与最终结论。双方对最新版达成一致、达到轮数上限或需要你决定时，主模型会结束复审；**Swarm → Members** 可核对 Claude/Gemini 实际模型，Codex CLI 来源会在结果报告中标明。
 
 桌面模式使用当前 Antigravity 登录账号的模型与额度。只想手动审一次时，在任务侧栏切换到 **单次审查**。[Antigravity Swarm 文档](https://antigravity.google/docs/swarm)
 

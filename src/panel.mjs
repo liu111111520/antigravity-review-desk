@@ -48,6 +48,17 @@ const providerPresets = {
     effortTicks: byId("gemini-effort-ticks"),
     efforts: [],
   },
+  codex: {
+    card: byId("preset-codex"),
+    badge: byId("codex-role-badge"),
+    modelSeg: byId("codex-model-seg"),
+    effortWrap: byId("codex-effort-wrap"),
+    effortInput: byId("codex-effort"),
+    effortBadge: byId("codex-effort-badge"),
+    effortDots: byId("codex-effort-dots"),
+    effortTicks: byId("codex-effort-ticks"),
+    efforts: [],
+  },
 };
 const settingRounds = byId("setting-rounds");
 const settingRoundsBadge = byId("setting-rounds-badge");
@@ -85,6 +96,7 @@ let activeSettings = {
   providerDefaults: {
     claude: { model: "claude-sonnet-5-5", effort: "medium" },
     gemini: { model: "gemini-4-neon", effort: "medium" },
+    codex: { model: "gpt-6.2-sol", effort: "medium" },
   },
   fallbackToGeminiOnQuota: true,
   quota: null,
@@ -141,7 +153,7 @@ function renderSingleReviewSelects() {
   const groups = [];
   for (const prov of PROVIDERS) {
     const optgroup = document.createElement("optgroup");
-    optgroup.label = prov === "claude" ? "Claude" : "Gemini";
+    optgroup.label = prov === "claude" ? "Claude" : prov === "gemini" ? "Gemini" : "Codex · GPT";
     for (const m of catalog[prov]) {
       const opt = document.createElement("option");
       opt.value = m.key;
@@ -171,6 +183,9 @@ function syncSingleReviewEfforts(preferredEffort) {
     return opt;
   }));
   reviewEffortSelect.value = resolved.effortKey;
+  const isCodex = resolved.provider === "codex";
+  byId("review-route-details").hidden = isCodex;
+  byId("codex-route-note").hidden = !isCodex;
 }
 
 function applyTranslations() {
@@ -189,10 +204,13 @@ function applyTranslations() {
   settingFallback.setAttribute("aria-label", t(l, "quotaFallback"));
   byId("lbl-claude-default").textContent = t(l, "claudeDefaultTitle");
   byId("lbl-gemini-default").textContent = t(l, "geminiDefaultTitle");
+  byId("lbl-codex-default").textContent = t(l, "codexDefaultTitle");
   byId("lbl-claude-effort").textContent = t(l, "thinking");
   byId("lbl-gemini-effort").textContent = t(l, "thinking");
+  byId("lbl-codex-effort").textContent = t(l, "thinking");
   providerPresets.claude.effortTicks.setAttribute("aria-label", t(l, "thinking"));
   providerPresets.gemini.effortTicks.setAttribute("aria-label", t(l, "thinking"));
+  providerPresets.codex.effortTicks.setAttribute("aria-label", t(l, "thinking"));
   refreshModelsBtn.setAttribute("aria-label", t(l, "refreshModels"));
   refreshModelsBtn.title = t(l, "refreshModels");
   byId("lbl-rounds").textContent = t(l, "maxRounds");
@@ -210,6 +228,7 @@ function applyTranslations() {
   byId("lbl-route").textContent = t(l, "routeLabel");
   byId("opt-route-app").textContent = t(l, "routeApp");
   byId("opt-route-cli").textContent = t(l, "routeCli");
+  byId("codex-route-note").textContent = t(l, "sourceCodex");
   submit.textContent = pending ? t(l, "waitingReview") : t(l, "submitReview");
   if (isConnected && !canSendMessage && !pending && !lastResult) {
     notify(t(l, "sidebarHint"));
@@ -274,6 +293,7 @@ function renderProviderPreset(prov, catalog, l) {
     return dot;
   }));
 
+  refs.effortTicks.dataset.dense = String(refs.efforts.length >= 5);
   refs.effortTicks.replaceChildren(...refs.efforts.map((ef, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -290,10 +310,9 @@ function renderProviderPreset(prov, catalog, l) {
 function renderSettings(next) {
   if (!next || typeof next !== "object") return;
   const catalog = normalizeCatalog(next.catalog ?? activeSettings.catalog);
-  const mergedDefaults = {
-    claude: { ...activeSettings.providerDefaults.claude, ...(next.providerDefaults?.claude || {}) },
-    gemini: { ...activeSettings.providerDefaults.gemini, ...(next.providerDefaults?.gemini || {}) },
-  };
+  const mergedDefaults = Object.fromEntries(
+    PROVIDERS.map((prov) => [prov, { ...activeSettings.providerDefaults[prov], ...(next.providerDefaults?.[prov] || {}) }]),
+  );
   const merged = { ...activeSettings, ...next, providerDefaults: mergedDefaults, catalog };
   const nextProv = PROVIDERS.includes(merged.provider) ? merged.provider : "claude";
   if (next.provider && next.provider !== activeSettings.provider) {
@@ -312,20 +331,16 @@ function renderSettings(next) {
     model: merged.model,
     effort: merged.effort,
   });
-  const claudeResolved = resolveSelection(catalog, {
-    provider: "claude",
-    model: mergedDefaults.claude.model,
-    effort: mergedDefaults.claude.effort,
-  });
-  const geminiResolved = resolveSelection(catalog, {
-    provider: "gemini",
-    model: mergedDefaults.gemini.model,
-    effort: mergedDefaults.gemini.effort,
-  });
-  const syncedDefaults = {
-    claude: { model: claudeResolved.modelKey, effort: claudeResolved.effortKey },
-    gemini: { model: geminiResolved.modelKey, effort: geminiResolved.effortKey },
-  };
+  const syncedDefaults = Object.fromEntries(
+    PROVIDERS.map((prov) => {
+      const r = resolveSelection(catalog, {
+        provider: prov,
+        model: mergedDefaults[prov].model,
+        effort: mergedDefaults[prov].effort,
+      });
+      return [prov, { model: r.modelKey, effort: r.effortKey }];
+    }),
+  );
   syncedDefaults[resolved.provider] = { model: resolved.modelKey, effort: resolved.effortKey };
 
   activeSettings = {
@@ -349,7 +364,7 @@ function renderSettings(next) {
   const langInput = settingLangSeg.querySelector(`input[value="${activeSettings.language}"]`);
   if (langInput) langInput.checked = true;
 
-  const provIdx = activeSettings.provider === "gemini" ? 1 : 0;
+  const provIdx = Math.max(0, PROVIDERS.indexOf(activeSettings.provider));
   settingProviderSeg.style.setProperty("--seg-index", String(provIdx));
   const provInput = settingProviderSeg.querySelector(`input[value="${activeSettings.provider}"]`);
   if (provInput) provInput.checked = true;
@@ -364,23 +379,31 @@ function renderSettings(next) {
 
   for (const prov of PROVIDERS) {
     renderProviderPreset(prov, catalog, l);
+    providerPresets[prov].card.dataset.active = String(activeSettings.provider === prov);
   }
-  const claudeActive = activeSettings.provider === "claude";
-  providerPresets.claude.card.dataset.active = String(claudeActive);
-  providerPresets.gemini.card.dataset.active = String(!claudeActive);
-  providerPresets.claude.badge.hidden = !claudeActive;
+  providerPresets.claude.badge.hidden = activeSettings.provider !== "claude";
   providerPresets.claude.badge.dataset.role = "active";
   providerPresets.claude.badge.textContent = t(l, "badgeActive");
-  if (!claudeActive) {
+
+  if (activeSettings.provider === "gemini") {
     providerPresets.gemini.badge.hidden = false;
     providerPresets.gemini.badge.dataset.role = "active";
     providerPresets.gemini.badge.textContent = t(l, "badgeActive");
-  } else if (activeSettings.fallbackToGeminiOnQuota) {
+  } else if (activeSettings.provider === "claude" && activeSettings.fallbackToGeminiOnQuota) {
     providerPresets.gemini.badge.hidden = false;
     providerPresets.gemini.badge.dataset.role = "fallback";
     providerPresets.gemini.badge.textContent = t(l, "badgeFallback");
   } else {
     providerPresets.gemini.badge.hidden = true;
+  }
+
+  providerPresets.codex.badge.hidden = false;
+  if (activeSettings.provider === "codex") {
+    providerPresets.codex.badge.dataset.role = "active";
+    providerPresets.codex.badge.textContent = t(l, "badgeActive");
+  } else {
+    providerPresets.codex.badge.dataset.role = "external";
+    providerPresets.codex.badge.textContent = t(l, "badgeExternal");
   }
 
   // Max rounds ("auto" or 1..8)
@@ -442,7 +465,19 @@ async function loadSettings() {
       arguments: { action: "get" },
     });
     const loaded = res?.structuredContent?.settings;
-    if (loaded) renderSettings(loaded);
+    if (loaded) {
+      renderSettings(loaded);
+      const stale = !loaded.catalog?.updatedAt || (Date.now() - loaded.catalog.updatedAt > 6 * 60 * 60 * 1000);
+      if (stale) {
+        app.callServerTool({ name: "review_desk_settings", arguments: { action: "refresh_models" } })
+          .then((refreshRes) => {
+            if (!refreshRes?.isError && refreshRes?.structuredContent?.settings) {
+              renderSettings(refreshRes.structuredContent.settings);
+            }
+          })
+          .catch(() => {});
+      }
+    }
   } catch {
     notifySettings(t(lang(), "loadFailed"), true);
   }
@@ -576,7 +611,9 @@ function showReport(result) {
   byId("findings").replaceChildren(...items);
   byId("result-source").textContent = result.route === "app"
     ? `Swarm · ${result.source}`
-    : t(l, "sourceCli");
+    : result.route === "codex"
+      ? t(l, "sourceCodex")
+      : t(l, "sourceCli");
   report.hidden = false;
 }
 

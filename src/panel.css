@@ -160,6 +160,11 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
   background: light-dark(rgba(217, 119, 6, 0.1), rgba(251, 191, 36, 0.12));
   border-color: light-dark(rgba(217, 119, 6, 0.25), rgba(251, 191, 36, 0.25));
 }
+.role-badge[data-role="external"] {
+  color: light-dark(#0f766e, #5eead4);
+  background: light-dark(rgba(15, 118, 110, 0.08), rgba(94, 234, 212, 0.12));
+  border-color: light-dark(rgba(15, 118, 110, 0.22), rgba(94, 234, 212, 0.24));
+}
 .quota-pill {
   padding: 2px 8px;
   border-radius: 999px;
@@ -294,6 +299,7 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
 .effort-card[data-effort="high"] .badge { color: light-dark(#7c3aed, #a78bfa); }
 .effort-card[data-effort="xhigh"] .badge,
 .effort-card[data-effort="max"] .badge { color: light-dark(#d97706, #f59e0b); }
+.effort-card[data-effort="ultra"] .badge { color: light-dark(#dc2626, #f87171); }
 
 .slider-wrap {
   --thumb: 16px;
@@ -362,6 +368,8 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
   justify-content: space-between;
   gap: 4px;
 }
+.ticks[data-dense="true"] { gap: 2px; }
+.ticks[data-dense="true"] .tick { font-size: 10.5px; padding: 3px 1px; white-space: nowrap; }
 
 .tick, .step-btn {
   flex: 1;

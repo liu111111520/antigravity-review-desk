@@ -396,12 +396,14 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .effort[data-effort="high"] { --tier-color: #a78bfa; }
 .effort[data-effort="xhigh"],
 .effort[data-effort="max"] { --tier-color: #f59e0b; }
+.effort[data-effort="ultra"] { --tier-color: #f87171; }
 
 :host([data-theme="light"]) .effort[data-effort="low"] { --tier-color: #0284c7; }
 :host([data-theme="light"]) .effort[data-effort="medium"] { --tier-color: #1a73e8; }
 :host([data-theme="light"]) .effort[data-effort="high"] { --tier-color: #7c3aed; }
 :host([data-theme="light"]) .effort[data-effort="xhigh"],
 :host([data-theme="light"]) .effort[data-effort="max"] { --tier-color: #d97706; }
+:host([data-theme="light"]) .effort[data-effort="ultra"] { --tier-color: #dc2626; }
 
 .effort-heading {
   display: flex;
@@ -509,6 +511,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .slider input:active::-webkit-slider-thumb { transform: scale(1.22); }
 
 .ticks { display: flex; justify-content: space-between; margin-top: 2px; }
+.ticks[data-dense="true"] .tick-btn { font-size: 10px; padding: 1px 2px; white-space: nowrap; }
 .tick-btn {
   padding: 1px 4px;
   border: 0;

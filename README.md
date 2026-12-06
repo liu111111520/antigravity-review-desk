@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Install](#install) · [Download ZIP](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
 
-**An Antigravity plugin that lets you choose Claude or Gemini as your reviewer.** For either model family, choose the specific model and thinking level independently of the primary agent. The primary agent completes the task, then uses native Antigravity Swarm to request a read-only review, address verified findings, and send the revision back for another round.
+**An Antigravity plugin that lets you choose Claude, Gemini, or external Codex GPT models as your reviewer.** Configure separate model and thinking-level presets for each harness independently of the primary agent. Internal Claude and Gemini reviews run in read-only native Antigravity Swarm (with optional automatic fallback from Claude to Gemini on 5h/weekly quota exhaustion), while external Codex reviews run through the local read-only `codex` CLI harness. Available models in both harnesses stay automatically up to date as new Claude, Gemini, and latest-generation GPT models ship.
 
 ![Review Desk demo: enable Auto Review, switch the reviewer from Claude to Gemini in Settings, then select Gemini Hydrogen, adjust thinking, and add a review focus](docs/media/review-desk-demo.gif)
 
@@ -56,9 +56,10 @@ Open a task chat and look for **Claude Review** or **Gemini Review** beside the 
 
 ## Use it
 
-1. In **Review Desk → Settings**, select **English** or **简体中文**, choose the active reviewer family (**Claude** or **Gemini**), preset both **Claude Default** and **Gemini Default** models with independent thinking levels, keep **Auto-fallback to Gemini** enabled so Claude 5h/weekly quota exhaustion (`0%` / `429`) seamlessly switches to your Gemini preset, and pick **Auto** (default, leader-guided negotiation) or **1–8 rounds**. Model availability depends on your Antigravity account. Use **↻** to resync from `agy models` and `agy usage`.
-2. Turn on **Auto Review**, optionally enter a review focus, and send your task using the normal Antigravity composer. While the switch is on, eligible new turns participate automatically.
-3. Read the findings and final verdict in the original chat. The run ends when both agents agree on the latest revision, hit the configured limit, or need your decision. **Swarm → Members** confirms the actual reviewer model and **Board** shows the review trail.
+1. In **Review Desk → Settings**, select **English** or **简体中文**, choose the active reviewer harness (**Claude**, **Gemini**, or **Codex**), and preset separate default models and thinking levels across **Claude Default**, **Gemini Default**, and **Codex · GPT Default** (e.g., `GPT-6.2-Sol` and `GPT-6.2-Astra`, up to `Ultra` reasoning). Keep **Auto-fallback to Gemini** enabled so Claude 5h/weekly quota exhaustion (`0%` / `429`) seamlessly switches to your Gemini preset, and pick **Auto** (default, leader-guided negotiation) or **1–8 rounds**.
+2. Both Antigravity (**Claude / Gemini** from `agy models`) and **Codex (latest GPT generation** from `codex debug models` / `~/.codex/models_cache.json`) sync automatically on startup, desktop reconnect, every 6 hours, when stale settings open, or manually via **↻** — whenever Antigravity or Codex adds new model versions, Review Desk updates the list automatically.
+3. Turn on **Auto Review**, optionally enter a review focus, and send your task using the normal Antigravity composer. While the switch is on, eligible new turns participate automatically (Claude/Gemini via Swarm; Codex GPT via read-only `codex exec`).
+4. Read the findings and final verdict in the original chat. The run ends when both agents agree on the latest revision, hit the configured limit, or need your decision. **Swarm → Members** confirms Claude/Gemini reviewer models, and MCP tool output / **Single Review** confirms Codex CLI runs.
 
 Desktop reviews use the models available under your current Antigravity sign-in. Choose **Single Review** in a chat's side pane when you want a one-off check. [Antigravity Swarm documentation](https://antigravity.google/docs/swarm)
 

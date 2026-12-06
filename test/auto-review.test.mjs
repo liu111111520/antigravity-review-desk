@@ -24,7 +24,7 @@ import {
   writeState,
 } from "../src/footer/state.mjs";
 import { effortLabel, normalizeLanguage, t } from "../src/i18n.mjs";
-import { isOrchestratorModel, parseAgyModelsOutput, resolveSelection } from "../src/models.mjs";
+import { isOrchestratorModel, parseAgyModelsOutput, parseCodexModelsOutput, resolveSelection } from "../src/models.mjs";
 import { isClaudeQuotaExhausted, parseAgyUsageOutput } from "../src/quota.mjs";
 
 const requestId = "c44b9104-4366-4ab9-8842-c569caa79abe";
@@ -436,4 +436,88 @@ test("state persists independent Claude & Gemini presets and auto-falls back whe
   });
   assert.match(noFallback, /claude-opus-5-5-high/);
   assert.doesNotMatch(noFallback, /gemini-4-carbon-high/);
+});
+
+test("parseCodexModelsOutput selects latest visible GPT generation, auto-upgrades newer releases, and parseAgyModelsOutput picks up new Antigravity models", () => {
+  const codexRaw = JSON.stringify({
+    models: [
+      { slug: "gpt-6.2-sol", display_name: "GPT-6.2-Sol", visibility: "list", priority: 1, supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }, { effort: "xhigh" }, { effort: "max" }, { effort: "ultra" }] },
+      { slug: "gpt-6.2-astra", display_name: "GPT-6.2-Astra", visibility: "list", priority: 2, supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }, { effort: "ultra" }] },
+      { slug: "gpt-6.1-terra", display_name: "GPT-6.1 Terra", visibility: "list", priority: 3, supported_reasoning_levels: [{ effort: "medium" }] },
+      { slug: "gpt-6.3-hidden", display_name: "GPT-6.3-Hidden", visibility: "hide", priority: 0, supported_reasoning_levels: [{ effort: "high" }] },
+      { slug: "gpt-reserve", display_name: "GPT-Reserve", visibility: "hide", priority: 4, supported_reasoning_levels: [{ effort: "high" }] },
+      { slug: "codex-auto-review", display_name: "Codex Auto Review", visibility: "list", priority: 5, supported_reasoning_levels: [{ effort: "high" }] },
+    ],
+  });
+  const parsed62 = parseCodexModelsOutput(codexRaw);
+  assert.ok(parsed62);
+  assert.deepEqual(parsed62.map((m) => m.key), ["gpt-6.2-sol", "gpt-6.2-astra"]);
+  assert.deepEqual(parsed62[0].efforts.map((e) => e.key), ["low", "medium", "high", "xhigh", "max", "ultra"]);
+  assert.equal(parsed62[0].label, "6.2 Sol");
+  assert.equal(parsed62[1].label, "6.2 Astra");
+
+  const upgraded = parseCodexModelsOutput(JSON.stringify({
+    models: [
+      { slug: "gpt-6.2-sol", display_name: "GPT-6.2-Sol", visibility: "list", priority: 1 },
+      { slug: "gpt-6.3-nova", display_name: "GPT-6.3-Nova", visibility: "list", priority: 1, supported_reasoning_levels: [{ effort: "high" }, { effort: "ultra" }] },
+    ],
+  }));
+  assert.deepEqual(upgraded.map((m) => m.key), ["gpt-6.3-nova"]);
+
+  const agyUpgraded = parseAgyModelsOutput([
+    "gemini-5-neon-ultra\tGemini 5 Neon (Ultra)",
+    "claude-sonnet-6-0-ultra\tClaude Sonnet 6.0 (Ultra)",
+    "gemini-pro-orchestrator-v5\tOrchestrator (V5)",
+  ].join("\n"));
+  assert.ok(agyUpgraded.gemini.some((m) => m.key === "gemini-5-neon" && m.efforts[0].key === "ultra"));
+  assert.ok(agyUpgraded.claude.some((m) => m.key === "claude-sonnet-6-0" && m.efforts[0].key === "ultra"));
+  assert.equal(agyUpgraded.gemini.some((m) => isOrchestratorModel(m.key, m.fullLabel)), false);
+});
+
+test("state and PreInvocation hook support 3 providers, partial catalog merges, and external Codex instructions", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "rd-codex-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
+  const transcriptPath = join(dir, "transcript.jsonl");
+  await writeFile(transcriptPath, `${JSON.stringify({ step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT" })}\n`);
+
+  const saved = await updateSettings(statePath, {
+    enabled: true,
+    provider: "codex",
+    providerDefaults: {
+      claude: { model: "claude-opus-5-5", effort: "high" },
+      gemini: { model: "gemini-4-carbon", effort: "high" },
+      codex: { model: "gpt-6.2-astra", effort: "ultra" },
+    },
+  });
+  assert.equal(saved.provider, "codex");
+  assert.equal(saved.model, "gpt-6.2-astra");
+  assert.equal(saved.effort, "ultra");
+  assert.equal(saved.providerDefaults.claude.model, "claude-opus-5-5");
+
+  const partial = await updateCatalog(statePath, {
+    claude: null,
+    gemini: null,
+    codex: [{
+      key: "gpt-6.3-sol",
+      label: "6.3 Sol",
+      fullLabel: "GPT-6.3-Sol",
+      efforts: [{ key: "ultra", id: "gpt-6.3-sol@ultra" }],
+    }],
+  });
+  assert.ok(partial.catalog.claude.some((m) => m.key === "claude-opus-5-5"));
+  assert.ok(partial.catalog.gemini.some((m) => m.key === "gemini-4-carbon"));
+  assert.deepEqual(partial.catalog.codex.map((m) => m.key), ["gpt-6.3-sol"]);
+
+  const hookRes = await handlePreInvocation({
+    conversationId: "conv-codex",
+    lastUserInput: "检查多租户隔离",
+    transcriptPath,
+    invocationNum: 0,
+  }, { statePath, uuid: () => "req-codex-1" });
+  const msg = hookRes.injectSteps[0].systemMessage.systemMessage;
+  assert.match(msg, /gpt-6\.3-sol/);
+  assert.match(msg, /action="run_cli_review"/);
+  assert.match(msg, /req-codex-1-r1/);
+  assert.match(msg, /不要启动 Antigravity Swarm/);
 });

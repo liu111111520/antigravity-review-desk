@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { parseAgyResult } from "../src/agy.mjs";
+import { fetchCodexModels, parseCodexResult, runCodexReview } from "../src/codex.mjs";
 import { updateSettings } from "../src/footer/state.mjs";
 import { buildDispatchMessage, reviewModel } from "../src/review.mjs";
 import { createReviewHandler, createSettingsHandler } from "../src/server.mjs";
@@ -215,6 +216,7 @@ test("the installable MCP bundle advertises bilingual panel, app-only settings t
   assert.match(contents[0].text, /Auto/);
   assert.match(contents[0].text, /Claude Default/);
   assert.match(contents[0].text, /Gemini Default/);
+  assert.match(contents[0].text, /Codex · GPT Default/);
   assert.match(contents[0].text, /Auto-fallback to Gemini/);
   assert.doesNotMatch(contents[0].text, /审查范围/);
 
@@ -356,4 +358,163 @@ test("CLI and Swarm reviews auto-fallback to configured Gemini preset on Claude 
     report,
   });
   assert.equal(appDisabled.isError, true);
+});
+
+test("Codex GPT reviewer routes to external codex CLI, blocks Swarm impersonation, and maps errors safely", async (t) => {
+  const dispatch = buildDispatchMessage({
+    requestId: "codex-dispatch-1",
+    model: "gpt-6.2-sol",
+    effort: "ultra",
+    route: "app",
+    focus: "并发与边界",
+  });
+  assert.match(dispatch, /run_cli_review/);
+  assert.match(dispatch, /model="gpt-6\.2-sol"/);
+  assert.match(dispatch, /effort="ultra"/);
+  assert.match(dispatch, /不要使用 Antigravity Swarm/);
+
+  assert.deepEqual(parseCodexResult({ code: 0, outputText: JSON.stringify(report) }), report);
+  assert.throws(() => parseCodexResult({
+    code: 1,
+    stderr: "401 Unauthorized https://internal.example/secret-token",
+  }), (err) => /登录/.test(err.message) && !err.message.includes("secret-token"));
+  assert.throws(() => parseCodexResult({
+    code: 1,
+    stderr: "429 usage limit exhausted",
+  }), (err) => err.code === "QUOTA_EXHAUSTED");
+
+  const dir = await mkdtemp(join(tmpdir(), "rd-srv-codex-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
+
+  let codexCalls = 0;
+  let agyCalls = 0;
+  const handle = createReviewHandler(
+    async () => { agyCalls += 1; return report; },
+    statePath,
+    async (input) => {
+      codexCalls += 1;
+      assert.equal(input.model, "gpt-6.2-astra");
+      assert.equal(input.effort, "xhigh");
+      return report;
+    },
+  );
+
+  const ok = await handle({
+    request_id: "codex-cli-run-1",
+    action: "run_cli_review",
+    model: "gpt-6.2-astra",
+    effort: "xhigh",
+    evidence: "const x = 1;",
+  });
+  assert.equal(ok.isError, undefined);
+  assert.equal(codexCalls, 1);
+  assert.equal(agyCalls, 0);
+  assert.equal(ok.structuredContent.route, "codex");
+  assert.equal(ok.structuredContent.model, "gpt-6.2-astra");
+  assert.equal(ok.structuredContent.effort, "xhigh");
+  assert.match(ok.content[0].text, /Codex CLI（外部 Harness）/);
+
+  const swarmBlocked = await handle({
+    request_id: "codex-swarm-blocked",
+    action: "report_app_review",
+    model: "gpt-6.2-sol",
+    effort: "high",
+    observed_model: "gemini-4-carbon-high",
+    source: "@reviewer",
+    report,
+  });
+  assert.equal(swarmBlocked.isError, true);
+  assert.match(swarmBlocked.content[0].text, /外部 Harness/);
+
+  // Failed CLI call must evict dedup cache so retrying same request_id (even with trimmed evidence) succeeds
+  let attempt = 0;
+  const retryHandle = createReviewHandler(
+    async () => report,
+    statePath,
+    async (input) => {
+      attempt += 1;
+      if (attempt === 1) throw new Error("Codex CLI 审查超时。可缩小送审范围后重试。");
+      assert.equal(input.evidence, "trimmed evidence");
+      return report;
+    },
+  );
+  const firstFail = await retryHandle({
+    request_id: "codex-retry-same-id",
+    action: "run_cli_review",
+    model: "gpt-6.2-sol",
+    effort: "medium",
+    evidence: "huge evidence",
+  });
+  assert.equal(firstFail.isError, true);
+  const secondOk = await retryHandle({
+    request_id: "codex-retry-same-id",
+    action: "run_cli_review",
+    model: "gpt-6.2-sol",
+    effort: "medium",
+    evidence: "trimmed evidence",
+  });
+  assert.equal(secondOk.isError, undefined);
+  assert.equal(secondOk.structuredContent.state, "complete");
+});
+
+test("Codex adapter handles spaces in .cmd/script path and large debug models stdout", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "codex with space-"));
+  const prevEnv = process.env.REVIEW_DESK_CODEX_PATH;
+  t.after(async () => {
+    if (prevEnv === undefined) delete process.env.REVIEW_DESK_CODEX_PATH;
+    else process.env.REVIEW_DESK_CODEX_PATH = prevEnv;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const helperJs = join(dir, "mock codex.mjs");
+  const sampleReport = JSON.stringify({
+    verdict: "APPROVE",
+    summary: "Mock spaced path verified.",
+    findings: [],
+  });
+  const bigModels = JSON.stringify({
+    models: [
+      {
+        slug: "gpt-6.2-sol",
+        display_name: "GPT-6.2-Sol",
+        visibility: "list",
+        priority: 1,
+        instructions_template: "x".repeat(2_200_000),
+        supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }],
+      },
+    ],
+  });
+  await writeFile(helperJs, [
+    "import { writeFileSync } from 'node:fs';",
+    "const args = process.argv.slice(2);",
+    "if (args[0] === 'debug' && args[1] === 'models') {",
+    `  process.stdout.write(${JSON.stringify(bigModels)});`,
+    "  process.exit(0);",
+    "}",
+    "const oIdx = args.indexOf('-o');",
+    `if (oIdx >= 0 && args[oIdx + 1]) writeFileSync(args[oIdx + 1], ${JSON.stringify(sampleReport)});`,
+  ].join("\n"), "utf8");
+
+  let mockBin;
+  if (process.platform === "win32") {
+    mockBin = join(dir, "codex cli.cmd");
+    await writeFile(mockBin, `@echo off\r\n"${process.execPath}" "${helperJs}" %*\r\n`, "utf8");
+  } else {
+    mockBin = join(dir, "codex cli");
+    await writeFile(mockBin, `#!/bin/sh\nexec "${process.execPath}" "${helperJs}" "$@"\n`, "utf8");
+    await chmod(mockBin, 0o755);
+  }
+  process.env.REVIEW_DESK_CODEX_PATH = mockBin;
+
+  const models = await fetchCodexModels({ timeoutMs: 10_000 });
+  assert.deepEqual(models.map((m) => m.key), ["gpt-6.2-sol"]);
+  assert.deepEqual(models[0].efforts.map((e) => e.key), ["low", "ultra"]);
+
+  const out = await runCodexReview({
+    model: "gpt-6.2-sol",
+    effort: "ultra",
+    evidence: "export const ok = 1;",
+  });
+  assert.equal(out.verdict, "APPROVE");
 });

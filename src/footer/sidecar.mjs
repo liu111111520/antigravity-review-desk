@@ -216,14 +216,16 @@ function refreshModels({ force = false } = {}) {
       const catalog = await fetchLiveModelCatalog({ timeoutMs: 15000 });
       lastModelSyncOk = Date.now();
       lastModelSyncError = "";
+      let syncedCounts = "";
       const save = writeQueue.then(async () => {
         const saved = await updateCatalog(statePath, catalog);
         lastUpdatedAt = saved.updatedAt;
+        syncedCounts = `${saved.catalog.claude.length} Claude, ${saved.catalog.gemini.length} Gemini, and ${saved.catalog.codex.length} Codex`;
         await broadcast(saved);
       });
       writeQueue = save.catch(() => {});
       await save;
-      console.log(`[Review Desk] Synced ${catalog.claude.length} Claude and ${catalog.gemini.length} Gemini models`);
+      console.log(`[Review Desk] Synced ${syncedCounts} models`);
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg !== lastModelSyncError) {

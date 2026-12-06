@@ -5,6 +5,6 @@
 1. Extract this release so that `plugin.json` is at the root of the extracted directory.
 2. Fully quit Antigravity. With Node.js 22+ and the official Antigravity CLI on PATH, run `node ./review-desk/install.mjs`. This installs Review Desk and enables its composer footer.
 3. Start Antigravity using the desktop launch instructions in the linked guide. Open a task chat and check for the Review Desk controls next to the native review mode selector.
-4. In Review Desk settings, preset separate **Claude Default** and **Gemini Default** models and thinking levels, keep **Auto-fallback to Gemini** on (switches automatically if Claude 5h/weekly quota hits 0%), and choose **Auto** rounds (default) or **1–8**. Use the footer switch to turn on **Auto Review** and send a task.
+4. In Review Desk settings, preset separate defaults for **Claude**, **Gemini**, and external **Codex GPT** (latest generation only, synced automatically alongside `agy models`), keep **Auto-fallback to Gemini** on, and choose **Auto** rounds (default) or **1–8**. Use the footer switch to turn on **Auto Review** and send a task.
 
 The Antigravity sidebar also provides settings and a single-review tab. See `dist/THIRD-PARTY-NOTICES.txt` for bundled dependency licenses.

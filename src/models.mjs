@@ -1,12 +1,17 @@
-export const PROVIDERS = ["claude", "gemini"];
-export const EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max", "default"];
+export const PROVIDERS = ["claude", "gemini", "codex"];
+export const EFFORT_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "default"];
 export const LEGACY_MODEL_MAP = {
   sonnet: "claude-sonnet-5-5",
   opus: "claude-opus-5-5",
 };
 
-const EFFORT_ID_RE = /^(.+?)-(off|minimal|low|medium|high|xhigh|max)$/i;
-const EFFORT_LABEL_RE = /\s*\((off|minimal|low|medium|high|xhigh|max)(?:\s+thinking)?\)\s*$/i;
+const EFFORT_ID_RE = /^(.+?)-(off|minimal|low|medium|high|xhigh|max|ultra)$/i;
+const EFFORT_LABEL_RE = /\s*\((off|minimal|low|medium|high|xhigh|max|ultra)(?:\s+thinking)?\)\s*$/i;
+const CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"];
+
+function codexEffortEntries(slug, keys = CODEX_EFFORTS) {
+  return keys.map((key) => ({ key, id: `${slug}@${key}` }));
+}
 
 export const DEFAULT_CATALOG = {
   claude: [
@@ -65,6 +70,20 @@ export const DEFAULT_CATALOG = {
       ],
     },
   ],
+  codex: [
+    {
+      key: "gpt-6.2-sol",
+      label: "6.2 Sol",
+      fullLabel: "GPT-6.2-Sol",
+      efforts: codexEffortEntries("gpt-6.2-sol"),
+    },
+    {
+      key: "gpt-6.2-astra",
+      label: "6.2 Astra",
+      fullLabel: "GPT-6.2-Astra",
+      efforts: codexEffortEntries("gpt-6.2-astra"),
+    },
+  ],
   updatedAt: 0,
 };
 
@@ -73,13 +92,24 @@ export function isOrchestratorModel(id = "", label = "") {
 }
 
 export function providerOfModel(modelKeyOrId = "") {
-  return /^gemini/i.test(String(modelKeyOrId).trim()) ? "gemini" : "claude";
+  const s = String(modelKeyOrId).trim();
+  if (/^gemini/i.test(s)) return "gemini";
+  if (/^(?:gpt|o[1-9]|codex)/i.test(s)) return "codex";
+  return "claude";
 }
 
 function stripProviderPrefix(provider, fullLabel) {
-  const cleaned = provider === "gemini"
-    ? fullLabel.replace(/^gemini\s+/i, "").trim()
-    : fullLabel.replace(/^claude\s+/i, "").trim();
+  let cleaned = fullLabel;
+  if (provider === "gemini") {
+    cleaned = fullLabel.replace(/^gemini\s+/i, "").trim();
+  } else if (provider === "codex") {
+    cleaned = fullLabel
+      .replace(/^gpt[-\s]+/i, "")
+      .replace(/^(\d+(?:\.\d+)*)-([a-z0-9]+)/i, "$1 $2")
+      .trim();
+  } else {
+    cleaned = fullLabel.replace(/^claude\s+/i, "").trim();
+  }
   return cleaned || fullLabel;
 }
 
@@ -157,10 +187,102 @@ export function parseAgyModelsOutput(stdout) {
   if (claudeList.length === 0 && geminiList.length === 0) return null;
 
   return {
-    claude: claudeList.length > 0 ? claudeList : cloneModels(DEFAULT_CATALOG.claude),
-    gemini: geminiList.length > 0 ? geminiList : cloneModels(DEFAULT_CATALOG.gemini),
+    claude: claudeList.length > 0 ? claudeList : null,
+    gemini: geminiList.length > 0 ? geminiList : null,
     updatedAt: Date.now(),
   };
+}
+
+function compareVersionTuples(a, b) {
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const va = a[i] ?? 0;
+    const vb = b[i] ?? 0;
+    if (va !== vb) return va - vb;
+  }
+  return 0;
+}
+
+export function parseCodexModelsOutput(rawInput) {
+  let parsed = rawInput;
+  if (typeof rawInput === "string") {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return null;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.models) ? parsed.models : null);
+  if (!list) return null;
+
+  const candidates = [];
+  let maxVersion = null;
+
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const vis = typeof item.visibility === "string" ? item.visibility.toLowerCase().trim() : "";
+    if (vis === "hide" || vis === "hidden") continue;
+    const slug = typeof (item.slug || item.id) === "string" ? (item.slug || item.id).trim() : "";
+    if (!slug || isOrchestratorModel(slug, item.display_name || item.name)) continue;
+    const verMatch = /^gpt-(\d+(?:\.\d+)*)(?:[-_.].*)?$/i.exec(slug);
+    if (!verMatch) continue;
+    const versionParts = verMatch[1].split(".").map((n) => Number(n));
+    if (versionParts.some((n) => !Number.isFinite(n))) continue;
+
+    if (!maxVersion || compareVersionTuples(versionParts, maxVersion) > 0) {
+      maxVersion = versionParts;
+    }
+    candidates.push({ item, slug, versionParts });
+  }
+
+  if (!maxVersion || candidates.length === 0) return null;
+
+  const latest = candidates
+    .filter((c) => compareVersionTuples(c.versionParts, maxVersion) === 0)
+    .sort((a, b) => {
+      const pa = Number.isFinite(Number(a.item.priority)) ? Number(a.item.priority) : 999;
+      const pb = Number.isFinite(Number(b.item.priority)) ? Number(b.item.priority) : 999;
+      if (pa !== pb) return pa - pb;
+      return a.slug.localeCompare(b.slug);
+    });
+
+  const result = [];
+  const seen = new Set();
+  for (const { item, slug } of latest) {
+    if (seen.has(slug)) continue;
+    seen.add(slug);
+    const rawDisplay = typeof (item.display_name || item.name) === "string"
+      ? (item.display_name || item.name).trim()
+      : slug;
+    const fullLabel = rawDisplay || slug;
+    const label = stripProviderPrefix("codex", fullLabel);
+
+    const rawLevels = Array.isArray(item.supported_reasoning_levels) ? item.supported_reasoning_levels : [];
+    const seenEf = new Set();
+    const efforts = [];
+    for (const lv of rawLevels) {
+      const key = typeof lv === "string"
+        ? lv.toLowerCase().trim()
+        : (typeof lv?.effort === "string" ? lv.effort.toLowerCase().trim() : "");
+      if (!EFFORT_ORDER.includes(key) || seenEf.has(key)) continue;
+      seenEf.add(key);
+      efforts.push({ key, id: `${slug}@${key}` });
+    }
+    const finalEfforts = efforts.length > 0
+      ? sortEfforts(efforts)
+      : codexEffortEntries(slug, ["low", "medium", "high"]);
+
+    result.push({
+      key: slug,
+      label,
+      fullLabel,
+      efforts: finalEfforts,
+    });
+  }
+
+  return result.length > 0 ? result : null;
 }
 
 function cloneModels(list) {
@@ -207,12 +329,14 @@ export function normalizeCatalog(raw) {
     return {
       claude: cloneModels(DEFAULT_CATALOG.claude),
       gemini: cloneModels(DEFAULT_CATALOG.gemini),
+      codex: cloneModels(DEFAULT_CATALOG.codex),
       updatedAt: 0,
     };
   }
   return {
     claude: sanitizeModelList("claude", raw.claude),
     gemini: sanitizeModelList("gemini", raw.gemini),
+    codex: sanitizeModelList("codex", raw.codex),
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
   };
 }
@@ -221,6 +345,12 @@ function pickEffort(efforts, requested = "medium") {
   const req = typeof requested === "string" ? requested.toLowerCase().trim() : "medium";
   const exact = efforts.find((e) => e.key === req);
   if (exact) return exact;
+  if (req === "ultra") {
+    return efforts.find((e) => e.key === "max")
+      || efforts.find((e) => e.key === "xhigh")
+      || efforts.find((e) => e.key === "high")
+      || efforts[efforts.length - 1];
+  }
   if (req === "max") {
     return efforts.find((e) => e.key === "xhigh")
       || efforts.find((e) => e.key === "high")

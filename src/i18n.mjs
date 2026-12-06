@@ -16,6 +16,7 @@ const EFFORT_LABELS = {
     high: "High",
     xhigh: "XHigh",
     max: "Max",
+    ultra: "Ultra",
     default: "Default",
   },
   "zh-CN": {
@@ -26,6 +27,7 @@ const EFFORT_LABELS = {
     high: "高",
     xhigh: "超高",
     max: "最高",
+    ultra: "极致",
     default: "默认",
   },
 };
@@ -37,7 +39,9 @@ export function effortLabel(lang, effortKey) {
 }
 
 export function providerName(provider) {
-  return provider === "gemini" ? "Gemini" : "Claude";
+  if (provider === "gemini") return "Gemini";
+  if (provider === "codex") return "GPT";
+  return "Claude";
 }
 
 const MESSAGES = {
@@ -55,8 +59,10 @@ const MESSAGES = {
     quotaFallback: "Auto-fallback to Gemini",
     claudeDefaultTitle: "Claude Default",
     geminiDefaultTitle: "Gemini Default",
+    codexDefaultTitle: "Codex · GPT Default",
     badgeActive: "Active",
     badgeFallback: "Fallback",
+    badgeExternal: "Codex CLI",
     quotaExhaustedPill: "Claude {reason} 0% → Gemini",
     footerFallbackHint: "Claude {reason} quota exhausted → {model} · {effort}",
     reason5h: "5h",
@@ -94,6 +100,7 @@ const MESSAGES = {
     sendFailed: "Open from a chat side pane and retry.",
     noResult: "No review result received.",
     sourceCli: "Official Antigravity CLI",
+    sourceCodex: "Codex CLI (External Harness)",
     recommendation: "Advice: ",
     triggerTitle: "{provider} Review",
     triggerWithPreset: "{provider} Review ({model} · {effort})",
@@ -119,8 +126,10 @@ const MESSAGES = {
     quotaFallback: "Claude 额度耗尽自动切 Gemini",
     claudeDefaultTitle: "Claude 默认审阅",
     geminiDefaultTitle: "Gemini 默认审阅",
+    codexDefaultTitle: "Codex · GPT 默认审阅",
     badgeActive: "当前",
     badgeFallback: "降级备用",
+    badgeExternal: "外部 Codex",
     quotaExhaustedPill: "Claude {reason}额度已用尽 → Gemini",
     footerFallbackHint: "Claude {reason}额度用尽 → 自动切 {model} · {effort}",
     reason5h: "5h",
@@ -158,6 +167,7 @@ const MESSAGES = {
     sendFailed: "未能发到当前对话。请从任务对话侧栏重试。",
     noResult: "未取得审查结果。",
     sourceCli: "官方 Antigravity CLI",
+    sourceCodex: "Codex CLI（外部 Harness）",
     recommendation: "建议：",
     triggerTitle: "{provider} 复审",
     triggerWithPreset: "{provider} 复审（{model} · {effort}）",

@@ -8,6 +8,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { runAgyReview } from "./agy.mjs";
+import { runCodexReview } from "./codex.mjs";
 import { maxFocusLength, maxRoundsLimit, minRounds } from "./footer/auto-review.mjs";
 import {
   MAX_HISTORY_ITEMS,
@@ -36,8 +37,8 @@ const tool = {
   name: TOOL_NAME,
   title: "Review Desk",
   description: `打开 Review Desk 面板或回传已由用户从面板发起的审查。空参数只打开面板。
-run_cli_review：把当前任务的实际材料作为 evidence 送给官方 agy 下的指定模型，并返回报告。
-report_app_review：仅收到 Antigravity Swarm 审查员的报告并核实其实际模型后使用；须填写 observed_model、source、report。
+run_cli_review：把当前任务的实际材料作为 evidence 送审并返回报告（Claude/Gemini 走官方 agy CLI，Codex GPT 走本地只读 Codex CLI）。
+report_app_review：仅收到 Antigravity Swarm 审查员（Claude/Gemini）的报告并核实其实际模型后使用；须填写 observed_model、source、report。
 report_error：无法取得指定审查员的报告时回传原因。每种审查操作都需要原始 request_id、model 和 effort。不要把错误模型记为指定审查员。`,
   inputSchema: toolSchema,
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
@@ -86,6 +87,14 @@ const settingsTool = {
               effort: { type: "string", enum: EFFORT_ORDER },
             },
           },
+          codex: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              model: { type: "string", minLength: 1, maxLength: 100 },
+              effort: { type: "string", enum: EFFORT_ORDER },
+            },
+          },
         },
       },
       fallbackToGeminiOnQuota: { type: "boolean" },
@@ -116,8 +125,13 @@ function toolResult(structuredContent, text, isError = false) {
 function formatReport({ model, effort, route, source, fallbackFrom, report, catalog }) {
   const findings = report.findings.map(({ severity, location, issue, recommendation }) =>
     `- ${SEVERITIES[severity]} · ${location} · ${issue} · 建议：${recommendation}`);
+  const routeLabel = route === "codex"
+    ? "Codex CLI（外部 Harness）"
+    : route === "cli"
+      ? "官方 Antigravity CLI"
+      : "Antigravity 桌面端";
   return [
-    `${reviewModel(model, effort, catalog).label} · ${route === "cli" ? "官方 Antigravity CLI" : "Antigravity 桌面端"}`,
+    `${reviewModel(model, effort, catalog).label} · ${routeLabel}`,
     fallbackFrom ? `额度降级：原定 ${fallbackFrom} 额度已用尽，已自动切换当前 Gemini 审查员` : "",
     source ? `来源：${source}` : "",
     `${VERDICTS[report.verdict]} · ${report.summary}`,
@@ -195,11 +209,11 @@ export function createSettingsHandler(
   };
 }
 
-export function createReviewHandler(review = runAgyReview, customStatePath) {
+export function createReviewHandler(review = runAgyReview, customStatePath, codexReview = runCodexReview) {
   const requests = new Map();
   const ttl = 30 * 60 * 1000;
 
-  function submit(input, signal) {
+  function submit(input, signal, runner = review) {
     const now = Date.now();
     for (const [id, job] of requests) {
       if (job.expires < now) requests.delete(id);
@@ -212,7 +226,12 @@ export function createReviewHandler(review = runAgyReview, customStatePath) {
       return existing.promise;
     }
     if (requests.size >= 128) throw new Error("近期审查请求过多，请稍后从面板重试。");
-    const promise = Promise.resolve().then(() => review(input, signal));
+    const promise = Promise.resolve().then(() => runner(input, signal)).catch((error) => {
+      if (requests.get(input.request_id)?.promise === promise) {
+        requests.delete(input.request_id);
+      }
+      throw error;
+    });
     requests.set(input.request_id, { signature, promise, expires: now + ttl });
     return promise;
   }
@@ -242,29 +261,23 @@ export function createReviewHandler(review = runAgyReview, customStatePath) {
       let route, report, source, fallbackFrom, fallbackReason;
       let actualModel = selected;
       if (action === "run_cli_review") {
-        route = "cli";
         const evidence = requireText(input.evidence, 36000, "送审材料");
         const focus = input.focus == null ? "" : requireText(input.focus, 600, "审查重点");
-        const isQuotaError = (error) => error?.code === "QUOTA_EXHAUSTED" ||
-          /额度|quota|rate limit|exhausted|\b429\b/i.test(error instanceof Error ? error.message : "");
-        if (fallbackAllowed && isClaudeQuotaExhausted(state.quota).exhausted) {
+        if (selected.provider === "codex") {
+          route = "codex";
           report = validateReport(await submit({
             ...input,
-            request_id: `${requestId}:fallback`,
-            model: geminiFallback.modelKey,
-            effort: geminiFallback.effortKey,
+            model: selected.modelKey,
+            effort: selected.effortKey,
             evidence,
             focus,
             catalog: state.catalog,
-          }, signal));
-          actualModel = geminiFallback;
-          fallbackFrom = selected.id;
-          fallbackReason = "claude_quota_exhausted";
+          }, signal, codexReview));
         } else {
-          try {
-            report = validateReport(await submit({ ...input, effort, evidence, focus, catalog: state.catalog }, signal));
-          } catch (error) {
-            if (!fallbackAllowed || !isQuotaError(error)) throw error;
+          route = "cli";
+          const isQuotaError = (error) => error?.code === "QUOTA_EXHAUSTED" ||
+            /额度|quota|rate limit|exhausted|\b429\b/i.test(error instanceof Error ? error.message : "");
+          if (fallbackAllowed && isClaudeQuotaExhausted(state.quota).exhausted) {
             report = validateReport(await submit({
               ...input,
               request_id: `${requestId}:fallback`,
@@ -277,9 +290,30 @@ export function createReviewHandler(review = runAgyReview, customStatePath) {
             actualModel = geminiFallback;
             fallbackFrom = selected.id;
             fallbackReason = "claude_quota_exhausted";
+          } else {
+            try {
+              report = validateReport(await submit({ ...input, effort, evidence, focus, catalog: state.catalog }, signal));
+            } catch (error) {
+              if (!fallbackAllowed || !isQuotaError(error)) throw error;
+              report = validateReport(await submit({
+                ...input,
+                request_id: `${requestId}:fallback`,
+                model: geminiFallback.modelKey,
+                effort: geminiFallback.effortKey,
+                evidence,
+                focus,
+                catalog: state.catalog,
+              }, signal));
+              actualModel = geminiFallback;
+              fallbackFrom = selected.id;
+              fallbackReason = "claude_quota_exhausted";
+            }
           }
         }
       } else if (action === "report_app_review") {
+        if (selected.provider === "codex") {
+          throw new Error("Codex GPT 属于外部 Harness 模型，请使用 run_cli_review 通过本地 Codex CLI 审查，而非 Antigravity Swarm。");
+        }
         route = "app";
         const observed = requireText(input.observed_model, 100, "Swarm 的实际模型 ID");
         if (normalizedModel(observed) !== selected.id) {
