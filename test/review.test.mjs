@@ -489,11 +489,11 @@ test("Codex adapter handles spaces in .cmd/script path and large debug models st
     "import { writeFileSync } from 'node:fs';",
     "const args = process.argv.slice(2);",
     "if (args[0] === 'debug' && args[1] === 'models') {",
-    `  process.stdout.write(${JSON.stringify(bigModels)});`,
-    "  process.exit(0);",
+    `  process.stdout.write(${JSON.stringify(bigModels)}, () => process.exit(0));`,
+    "} else {",
+    "  const oIdx = args.indexOf('-o');",
+    `  if (oIdx >= 0 && args[oIdx + 1]) writeFileSync(args[oIdx + 1], ${JSON.stringify(sampleReport)});`,
     "}",
-    "const oIdx = args.indexOf('-o');",
-    `if (oIdx >= 0 && args[oIdx + 1]) writeFileSync(args[oIdx + 1], ${JSON.stringify(sampleReport)});`,
   ].join("\n"), "utf8");
 
   let mockBin;

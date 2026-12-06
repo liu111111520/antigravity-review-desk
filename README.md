@@ -10,7 +10,7 @@
 
 ### 1. Download the plugin
 
-Install the [Antigravity desktop app](https://antigravity.google/download), the [official Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli), and Node.js 22 or newer. Check that `node --version` and `agy --version` work in your terminal. Download the ready-to-install [review-desk.zip](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip).
+Install the [Antigravity desktop app](https://antigravity.google/download), the [official Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli), and Node.js 22 or newer. Check that `node --version` and `agy --version` work in your terminal. Download the ready-to-install [review-desk.zip](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip). To use external GPT models as your reviewer, also install and sign in to the Codex CLI (or Codex desktop app).
 
 ### 2. Extract and install
 
@@ -52,12 +52,12 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 ./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-Open a task chat and look for **Claude Review** or **Gemini Review** beside the native review mode selector. Use the footer to toggle Auto Review, set thinking, and enter a focus. The sidebar provides global defaults and one-off review. [Antigravity Sidecars](https://antigravity.google/docs/sidecars)
+Open a task chat and look for **Claude Review**, **Gemini Review**, or **GPT Review** beside the native review mode selector. Use the footer to toggle Auto Review, set thinking, and enter a focus. The sidebar provides global defaults and one-off review. [Antigravity Sidecars](https://antigravity.google/docs/sidecars)
 
 ## Use it
 
 1. In **Review Desk → Settings**, select **English** or **简体中文**, choose the active reviewer harness (**Claude**, **Gemini**, or **Codex**), and preset separate default models and thinking levels across **Claude Default**, **Gemini Default**, and **Codex · GPT Default** (e.g., `GPT-6.2-Sol` and `GPT-6.2-Astra`, up to `Ultra` reasoning). Keep **Auto-fallback to Gemini** enabled so Claude 5h/weekly quota exhaustion (`0%` / `429`) seamlessly switches to your Gemini preset, and pick **Auto** (default, leader-guided negotiation) or **1–8 rounds**.
-2. Both Antigravity (**Claude / Gemini** from `agy models`) and **Codex (latest GPT generation** from `codex debug models` / `~/.codex/models_cache.json`) sync automatically on startup, desktop reconnect, every 6 hours, when stale settings open, or manually via **↻** — whenever Antigravity or Codex adds new model versions, Review Desk updates the list automatically.
+2. Both Antigravity (**Claude / Gemini** from `agy models`) and **Codex (latest GPT generation** from `codex debug models` / `~/.codex/models_cache*.json`) sync automatically on startup, desktop reconnect, every 6 hours, when stale settings open, or manually via **↻** — whenever Antigravity or Codex adds new model versions, Review Desk updates the list automatically.
 3. Turn on **Auto Review**, optionally enter a review focus, and send your task using the normal Antigravity composer. While the switch is on, eligible new turns participate automatically (Claude/Gemini via Swarm; Codex GPT via read-only `codex exec`).
 4. Read the findings and final verdict in the original chat. The run ends when both agents agree on the latest revision, hit the configured limit, or need your decision. **Swarm → Members** confirms Claude/Gemini reviewer models, and MCP tool output / **Single Review** confirms Codex CLI runs.
 

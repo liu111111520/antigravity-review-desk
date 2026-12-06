@@ -10,7 +10,7 @@
 
 ### 1. 下载插件
 
-准备好 [Antigravity 桌面版](https://antigravity.google/download)、[官方 CLI](https://antigravity.google/docs/getting-started/?tab=cli) 和 Node.js 22 或更新版本。先在终端确认 `node --version` 和 `agy --version` 可以运行，再下载预打包的 [review-desk.zip](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)。
+准备好 [Antigravity 桌面版](https://antigravity.google/download)、[官方 CLI](https://antigravity.google/docs/getting-started/?tab=cli) 和 Node.js 22 或更新版本。先在终端确认 `node --version` 和 `agy --version` 可以运行，再下载预打包的 [review-desk.zip](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)。如需使用外部 GPT 模型担任审查员，请同时安装并登录 Codex CLI（或 Codex 桌面端）。
 
 ### 2. 解压并安装
 
@@ -52,12 +52,12 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 ./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-打开任务对话，在原生审查模式旁确认出现 **Claude 复审**或 **Gemini 复审**。日常从底栏打开自动复审、选择思考强度和填写重点；侧栏用于全局设置和单次审查。[Antigravity Sidecar 文档](https://antigravity.google/docs/sidecars)
+打开任务对话，在原生审查模式旁确认出现 **Claude 复审**、**Gemini 复审**或 **GPT 复审**。日常从底栏打开自动复审、选择思考强度和填写重点；侧栏用于全局设置和单次审查。[Antigravity Sidecar 文档](https://antigravity.google/docs/sidecars)
 
 ## 使用
 
 1. 在 **Review Desk → 设置** 选择 **简体中文**或 **English**，选择主审系列（**Claude**、**Gemini** 或 **Codex**），并分别为 **Claude 默认审阅**、**Gemini 默认审阅** 和 **Codex · GPT 默认审阅** 预设型号与思考强度（GPT 最新代次如 `6.2 Sol` / `6.2 Astra` 支持 `Low` 至 `Ultra`）。建议保持开启 **Claude 额度耗尽自动切 Gemini**，协商轮数可选 **自动**（默认，主模型主导按需协商）或 **1–8 轮**。
-2. **双 Harness 模型自动更新**：Antigravity 模型列表（Claude / Gemini，源自 `agy models`）与 Codex 最新代次 GPT 模型列表（源自 `codex debug models` 与 `~/.codex/models_cache.json`，自动过滤只保留最新可见 GPT 代次）会在 Sidecar 启动、桌面重连、每 6 小时、设置页打开检测到过期或点击 **↻** 时自动并发刷新——后续无论 Antigravity 更新 Claude/Gemini 还是 Codex 推出新一代 GPT，都会自动同步。
+2. **双 Harness 模型自动更新**：Antigravity 模型列表（Claude / Gemini，源自 `agy models`）与 Codex 最新代次 GPT 模型列表（源自 `codex debug models` 与 `~/.codex/models_cache*.json`，自动过滤只保留最新可见 GPT 代次）会在 Sidecar 启动、桌面重连、每 6 小时、设置页打开检测到过期或点击 **↻** 时自动并发刷新——后续无论 Antigravity 更新 Claude/Gemini 还是 Codex 推出新一代 GPT，都会自动同步。
 3. 开启 **自动复审**，按需填写审查重点，然后用原来的输入框发送任务。Claude / Gemini 通过原生 Swarm 复审；选择 Codex GPT 时通过本地只读 `codex exec` 外部 Harness 执行多轮闭环复审。
 4. 在同一对话查看建议与最终结论。双方对最新版达成一致、达到轮数上限或需要你决定时，主模型会结束复审；**Swarm → Members** 可核对 Claude/Gemini 实际模型，Codex CLI 来源会在结果报告中标明。
 
