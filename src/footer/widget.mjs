@@ -1,4 +1,5 @@
 import { effortLabel, normalizeLanguage, providerName, t } from "../i18n.mjs";
+import { applyProviderIcon, providerIconSvg } from "../icons.mjs";
 import { DEFAULT_CATALOG, normalizeCatalog, PROVIDERS, resolveSelection } from "../models.mjs";
 import { isClaudeQuotaExhausted, normalizeQuota } from "../quota.mjs";
 import { maxFocusLength, normalizeMaxRounds } from "./auto-review.mjs";
@@ -57,12 +58,13 @@ globalThis.__reviewDeskFooter?.dispose();
 const host = document.createElement("span");
 host.setAttribute("data-review-desk-footer", "");
 host.setAttribute("data-enabled", "false");
+host.setAttribute("data-provider", "claude");
 const shadow = host.attachShadow({ mode: "closed" });
 shadow.innerHTML = `
   <div class="capsule">
     <button class="trigger" type="button" aria-label="Claude Review" aria-haspopup="dialog"
             aria-expanded="false" popovertarget="review-picker" title="Claude Review">
-      <span class="spark" aria-hidden="true">✦</span>
+      <span class="spark" aria-hidden="true">${providerIconSvg("claude")}</span>
       <span class="label">Claude Review</span>
       <span class="preset-tag" aria-hidden="true"></span>
     </button>
@@ -74,7 +76,7 @@ shadow.innerHTML = `
   <section class="sheet" id="review-picker" popover="auto" role="dialog" aria-labelledby="title">
     <header>
       <div class="title-group">
-        <button class="brand-mark" type="button" aria-label="Review Desk">✦</button>
+        <button class="brand-mark" type="button" aria-label="Review Desk">${providerIconSvg("claude")}</button>
         <h2 id="title">Claude Review</h2>
       </div>
       <div class="help">
@@ -95,11 +97,20 @@ shadow.innerHTML = `
             <div class="section-label" id="model-label">Model</div>
             <span class="provider-badge" hidden></span>
           </div>
-          <div class="choices provider-choices" role="radiogroup" aria-label="Reviewer" style="--count: 3; --active-index: 0">
-            <span class="choice-pill" aria-hidden="true"></span>
-            <label class="choice"><input type="radio" name="provider" value="claude" checked><span>Claude</span></label>
-            <label class="choice"><input type="radio" name="provider" value="gemini"><span>Gemini</span></label>
-            <label class="choice"><input type="radio" name="provider" value="codex"><span>GPT</span></label>
+          <div class="provider-tabs" role="radiogroup" aria-label="Reviewer" style="--count: 3; --active-index: 0">
+            <label class="provider-tab" data-brand="claude">
+              <input type="radio" name="provider" value="claude" checked>
+              <span>${providerIconSvg("claude")}<em>Claude</em></span>
+            </label>
+            <label class="provider-tab" data-brand="gemini">
+              <input type="radio" name="provider" value="gemini">
+              <span>${providerIconSvg("gemini")}<em>Gemini</em></span>
+            </label>
+            <label class="provider-tab" data-brand="codex">
+              <input type="radio" name="provider" value="codex">
+              <span>${providerIconSvg("codex")}<em>GPT</em></span>
+            </label>
+            <span class="provider-indicator" aria-hidden="true"></span>
           </div>
           <div class="choices model-choices" style="--count: 2; --active-index: 0"></div>
         </fieldset>
@@ -138,6 +149,7 @@ styles.replaceSync(css);
 shadow.adoptedStyleSheets = [styles];
 
 const trigger = shadow.querySelector(".trigger");
+const sparkEl = shadow.querySelector(".spark");
 const triggerLabel = shadow.querySelector(".label");
 const presetTag = shadow.querySelector(".preset-tag");
 const quickSwitch = shadow.querySelector(".quick-switch");
@@ -150,8 +162,8 @@ const effortLabelEl = shadow.querySelector("#effort-label");
 const focusLabelEl = shadow.querySelector("#focus-label");
 const sheet = shadow.querySelector(".sheet");
 const form = shadow.querySelector("form");
-const providerChoicesEl = shadow.querySelector(".provider-choices");
-const providerInputs = [...providerChoicesEl.querySelectorAll('input[name="provider"]')];
+const providerTabsEl = shadow.querySelector(".provider-tabs");
+const providerInputs = [...providerTabsEl.querySelectorAll('input[name="provider"]')];
 const providerBadgeEl = shadow.querySelector(".provider-badge");
 const choicesEl = shadow.querySelector(".model-choices");
 const effortContainer = shadow.querySelector(".effort");
@@ -303,6 +315,9 @@ function renderState({ skipFocusValue = false } = {}) {
   const enabledStr = String(state.enabled);
 
   host.setAttribute("data-enabled", enabledStr);
+  host.setAttribute("data-provider", state.provider);
+  applyProviderIcon(sparkEl, state.provider);
+  applyProviderIcon(brandMark, state.provider);
   quickSwitch.setAttribute("aria-checked", enabledStr);
   quickSwitch.setAttribute("aria-label", t(l, "autoReview"));
   quickSwitch.title = t(l, "autoReview");
@@ -350,8 +365,8 @@ function renderState({ skipFocusValue = false } = {}) {
 
   // 3-provider quick switcher + dynamic status badge
   const providerIdx = Math.max(0, PROVIDERS.indexOf(state.provider));
-  providerChoicesEl.setAttribute("aria-label", t(l, "reviewerProvider"));
-  providerChoicesEl.style.setProperty("--active-index", String(providerIdx));
+  providerTabsEl.setAttribute("aria-label", t(l, "reviewerProvider"));
+  providerTabsEl.style.setProperty("--active-index", String(providerIdx));
   for (const input of providerInputs) {
     input.checked = input.value === state.provider;
   }

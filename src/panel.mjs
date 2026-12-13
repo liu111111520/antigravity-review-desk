@@ -2,6 +2,7 @@ import { App, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
 import packageInfo from "../package.json" with { type: "json" };
 import { normalizeMaxRounds } from "./footer/auto-review.mjs";
 import { effortLabel, normalizeLanguage, t } from "./i18n.mjs";
+import { applyProviderIcon, providerIconSvg } from "./icons.mjs";
 import { DEFAULT_CATALOG, normalizeCatalog, PROVIDERS, resolveSelection } from "./models.mjs";
 import { isClaudeQuotaExhausted } from "./quota.mjs";
 import { buildDispatchMessage, reviewModel, SEVERITIES, VERDICTS } from "./review.mjs";
@@ -10,6 +11,7 @@ const app = new App({ name: "Review Desk", version: packageInfo.version }, {});
 const byId = (id) => document.getElementById(id);
 
 const connection = byId("connection");
+const brandIcon = byId("brand-icon");
 const saveBadge = byId("save-badge");
 const tabsNav = document.querySelector(".tabs");
 const tabSettings = byId("tab-settings");
@@ -86,6 +88,11 @@ let reminder;
 let saveBadgeTimer;
 let lastResult;
 let reviewSelectTouched = false;
+
+for (const el of document.querySelectorAll(".seg-icon[data-brand], .preset-icon[data-brand]")) {
+  el.innerHTML = providerIconSvg(el.dataset.brand);
+}
+applyProviderIcon(brandIcon, "claude");
 
 let activeSettings = {
   language: "en",
@@ -365,6 +372,9 @@ function renderSettings(next) {
   if (langInput) langInput.checked = true;
 
   const provIdx = Math.max(0, PROVIDERS.indexOf(activeSettings.provider));
+  brandIcon.dataset.provider = activeSettings.provider;
+  applyProviderIcon(brandIcon, activeSettings.provider);
+  settingProviderSeg.dataset.provider = activeSettings.provider;
   settingProviderSeg.style.setProperty("--seg-index", String(provIdx));
   const provInput = settingProviderSeg.querySelector(`input[value="${activeSettings.provider}"]`);
   if (provInput) provInput.checked = true;

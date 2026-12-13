@@ -524,7 +524,12 @@ test("state and PreInvocation hook support 3 providers, partial catalog merges, 
 
 test("footer widget exposes 3-provider quick switcher and preserves per-provider presets across pure switches", async (t) => {
   const widgetBundle = await readFile(new URL("../plugin/dist/footer-widget.js", import.meta.url), "utf8");
-  assert.match(widgetBundle, /provider-choices/);
+  assert.match(widgetBundle, /provider-tabs/);
+  assert.match(widgetBundle, /provider-indicator/);
+  assert.match(widgetBundle, /provider-icon/);
+  assert.match(widgetBundle, /data-brand="claude"/);
+  assert.match(widgetBundle, /data-brand="gemini"/);
+  assert.match(widgetBundle, /data-brand="codex"/);
   assert.match(widgetBundle, /name="provider"\s+value="claude"/);
   assert.match(widgetBundle, /name="provider"\s+value="gemini"/);
   assert.match(widgetBundle, /name="provider"\s+value="codex"/);

@@ -13,6 +13,15 @@
   --positive: light-dark(#188038, #6dd58c);
   --knob: #ffffff;
   --switch-off: light-dark(rgba(22, 26, 38, 0.22), rgba(255, 255, 255, 0.18));
+  --claude-ink: light-dark(#c85d38, #e08a68);
+  --claude-bg: light-dark(rgba(200, 93, 56, 0.12), rgba(224, 138, 104, 0.16));
+  --claude-ring: light-dark(rgba(200, 93, 56, 0.36), rgba(224, 138, 104, 0.42));
+  --gemini-ink: light-dark(#2563eb, #7ab2ff);
+  --gemini-bg: light-dark(rgba(37, 99, 235, 0.11), rgba(122, 178, 255, 0.16));
+  --gemini-ring: light-dark(rgba(37, 99, 235, 0.34), rgba(122, 178, 255, 0.42));
+  --codex-ink: light-dark(#059669, #34d399);
+  --codex-bg: light-dark(rgba(5, 150, 105, 0.11), rgba(52, 211, 153, 0.16));
+  --codex-ring: light-dark(rgba(5, 150, 105, 0.34), rgba(52, 211, 153, 0.42));
   font-family: var(--font-sans, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif);
   font-size: 13.5px;
 }
@@ -33,6 +42,12 @@ main { max-width: 560px; margin-inline: auto; padding: 18px 16px 24px; }
 }
 
 .brand { display: flex; align-items: center; gap: 8px; }
+.provider-icon { width: 14px; height: 14px; display: block; flex: none; }
+.title-with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.seg-icon, .preset-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+[data-brand="claude"] { color: var(--claude-ink); }
+[data-brand="gemini"] { color: var(--gemini-ink); }
+[data-brand="codex"] { color: var(--codex-ink); }
 .brand-icon {
   display: grid;
   place-items: center;
@@ -41,8 +56,11 @@ main { max-width: 560px; margin-inline: auto; padding: 18px 16px 24px; }
   border-radius: 8px;
   background: var(--accent-bg);
   color: var(--accent);
-  font-size: 14px;
+  transition: background 180ms ease, color 180ms ease;
 }
+.brand-icon[data-provider="claude"] { background: var(--claude-bg); color: var(--claude-ink); }
+.brand-icon[data-provider="gemini"] { background: var(--gemini-bg); color: var(--gemini-ink); }
+.brand-icon[data-provider="codex"] { background: var(--codex-bg); color: var(--codex-ink); }
 
 h1, h2, p { margin: 0; }
 h1 { font-size: 18px; font-weight: 680; letter-spacing: -0.01em; }
@@ -138,8 +156,23 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
   border-top: 1px solid var(--line);
 }
 .preset-actions { display: inline-flex; align-items: center; gap: 6px; }
+[data-provider="claude"] {
+  --card-brand: var(--claude-ink);
+  --card-brand-bg: var(--claude-bg);
+  --card-brand-ring: var(--claude-ring);
+}
+[data-provider="gemini"] {
+  --card-brand: var(--gemini-ink);
+  --card-brand-bg: var(--gemini-bg);
+  --card-brand-ring: var(--gemini-ring);
+}
+[data-provider="codex"] {
+  --card-brand: var(--codex-ink);
+  --card-brand-bg: var(--codex-bg);
+  --card-brand-ring: var(--codex-ring);
+}
 .preset-card[data-active="true"] {
-  border-color: light-dark(rgba(26, 115, 232, 0.35), rgba(138, 180, 248, 0.32));
+  border-color: var(--card-brand-ring, light-dark(rgba(26, 115, 232, 0.35), rgba(138, 180, 248, 0.32)));
 }
 .role-badge {
   padding: 1px 7px;
@@ -152,8 +185,8 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
 }
 .role-badge[data-role="active"] {
   border-color: transparent;
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: var(--card-brand-bg, var(--accent-bg));
+  color: var(--card-brand, var(--accent));
 }
 .role-badge[data-role="fallback"] {
   color: light-dark(#b45309, #fbbf24);
@@ -262,7 +295,11 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
 .seg-item { position: relative; z-index: 1; margin: 0; }
 .seg-item input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .seg-item span {
-  display: block;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 5px 6px;
   border-radius: 6px;
   border: 1px solid transparent;
@@ -280,6 +317,12 @@ fieldset { display: grid; gap: 11px; border: 0; padding: 0; margin: 0; min-width
 .seg[data-wrap="true"] .seg-item input:checked + span {
   background: var(--accent-bg);
   border-color: var(--accent);
+}
+#setting-provider-seg[data-provider] .seg-pill,
+.preset-card[data-provider] .seg-pill,
+.preset-card[data-provider] .seg[data-wrap="true"] .seg-item input:checked + span {
+  background: var(--card-brand-bg);
+  border-color: var(--card-brand-ring);
 }
 
 /* Sliders & Ticks */

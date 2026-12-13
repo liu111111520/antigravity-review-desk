@@ -218,6 +218,9 @@ test("the installable MCP bundle advertises bilingual panel, app-only settings t
   assert.match(contents[0].text, /Gemini Default/);
   assert.match(contents[0].text, /Codex · GPT Default/);
   assert.match(contents[0].text, /Auto-fallback to Gemini/);
+  assert.match(contents[0].text, /provider-icon/);
+  assert.match(contents[0].text, /data-provider="codex"/);
+  assert.match(contents[0].text, /data-brand="claude"/);
   assert.doesNotMatch(contents[0].text, /审查范围/);
 
   const initialSettings = await client.callTool({ name: "review_desk_settings", arguments: { action: "get" } });
