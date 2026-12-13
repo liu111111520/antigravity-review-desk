@@ -170,6 +170,7 @@ let stopped = false;
 let previousState;
 let lastUpdatedAt = -1;
 let writeQueue = Promise.resolve();
+let pendingSyncs = 0;
 let modelSyncInFlight = null;
 let lastModelSyncOk = 0;
 let lastModelSyncAttempt = 0;
@@ -190,11 +191,19 @@ function broadcast(settings) {
 
 function queueSync(rawPatch) {
   const { _recordFocus, catalog: _ignoredCatalog, ...patch } = rawPatch;
+  pendingSyncs += 1;
   writeQueue = writeQueue.then(async () => {
-    const saved = await updateSettings(statePath, patch, { recordFocus: Boolean(_recordFocus) });
-    lastUpdatedAt = saved.updatedAt;
-    await broadcast(saved);
-    if (saved.enabled && saved.provider === "claude" && saved.fallbackToGeminiOnQuota) {
+    let saved = null;
+    try {
+      saved = await updateSettings(statePath, patch, { recordFocus: Boolean(_recordFocus) });
+      lastUpdatedAt = saved.updatedAt;
+    } finally {
+      pendingSyncs = Math.max(0, pendingSyncs - 1);
+    }
+    if (saved && pendingSyncs === 0) {
+      await broadcast(saved);
+    }
+    if (saved && saved.enabled && saved.provider === "claude" && saved.fallbackToGeminiOnQuota) {
       refreshQuota({ force: false });
     }
   }).catch(() => {});

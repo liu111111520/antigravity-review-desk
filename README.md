@@ -52,7 +52,7 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 ./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-Open a task chat and look for **Claude Review**, **Gemini Review**, or **GPT Review** beside the native review mode selector. Use the footer to toggle Auto Review, set thinking, and enter a focus. The sidebar provides global defaults and one-off review. [Antigravity Sidecars](https://antigravity.google/docs/sidecars)
+Open a task chat and look for **Claude Review**, **Gemini Review**, or **GPT Review** beside the native review mode selector. Click it to open the composer popover—you can switch directly between **Claude**, **Gemini**, and **GPT** (as well as their models, thinking level, and review focus) without opening Settings. Use the sidebar for global defaults, round limits, and one-off reviews. [Antigravity Sidecars](https://antigravity.google/docs/sidecars)
 
 ## Use it
 

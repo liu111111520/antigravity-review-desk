@@ -52,7 +52,7 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 ./Antigravity --remote-debugging-port=0 --remote-debugging-address=127.0.0.1
 ```
 
-打开任务对话，在原生审查模式旁确认出现 **Claude 复审**、**Gemini 复审**或 **GPT 复审**。日常从底栏打开自动复审、选择思考强度和填写重点；侧栏用于全局设置和单次审查。[Antigravity Sidecar 文档](https://antigravity.google/docs/sidecars)
+打开任务对话，在原生审查模式旁确认出现 **Claude 复审**、**Gemini 复审**或 **GPT 复审**。点击即可在底栏弹层内直接切换 **Claude / Gemini / GPT** 系列与具体模型、调整思考强度并填写审查重点，无需打开设置界面；侧栏用于全局默认项、协商轮数与单次审查。[Antigravity Sidecar 文档](https://antigravity.google/docs/sidecars)
 
 ## 使用
 

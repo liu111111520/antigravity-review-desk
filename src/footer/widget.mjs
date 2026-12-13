@@ -91,8 +91,17 @@ shadow.innerHTML = `
       </div>
       <div class="controls">
         <fieldset class="models" aria-label="Model">
-          <div class="section-label" id="model-label">Model</div>
-          <div class="choices" style="--count: 2; --active-index: 0"></div>
+          <div class="section-header">
+            <div class="section-label" id="model-label">Model</div>
+            <span class="provider-badge" hidden></span>
+          </div>
+          <div class="choices provider-choices" role="radiogroup" aria-label="Reviewer" style="--count: 3; --active-index: 0">
+            <span class="choice-pill" aria-hidden="true"></span>
+            <label class="choice"><input type="radio" name="provider" value="claude" checked><span>Claude</span></label>
+            <label class="choice"><input type="radio" name="provider" value="gemini"><span>Gemini</span></label>
+            <label class="choice"><input type="radio" name="provider" value="codex"><span>GPT</span></label>
+          </div>
+          <div class="choices model-choices" style="--count: 2; --active-index: 0"></div>
         </fieldset>
         <div class="effort" data-effort="medium">
           <div class="effort-heading">
@@ -141,7 +150,10 @@ const effortLabelEl = shadow.querySelector("#effort-label");
 const focusLabelEl = shadow.querySelector("#focus-label");
 const sheet = shadow.querySelector(".sheet");
 const form = shadow.querySelector("form");
-const choicesEl = shadow.querySelector(".choices");
+const providerChoicesEl = shadow.querySelector(".provider-choices");
+const providerInputs = [...providerChoicesEl.querySelectorAll('input[name="provider"]')];
+const providerBadgeEl = shadow.querySelector(".provider-badge");
+const choicesEl = shadow.querySelector(".model-choices");
 const effortContainer = shadow.querySelector(".effort");
 const slider = shadow.querySelector('input[type="range"]');
 const effortOutput = shadow.querySelector(".effort-badge");
@@ -167,6 +179,7 @@ let clickTimes = [];
 let lgtmHinted = false;
 let lastSeen = performance.now();
 let currentEfforts = [];
+let lastModelSignature = "";
 
 const state = {
   language: "en",
@@ -280,6 +293,10 @@ function renderState({ skipFocusValue = false } = {}) {
   state.provider = resolved.provider;
   state.model = resolved.modelKey;
   state.effort = resolved.effortKey;
+  state.providerDefaults[state.provider] = {
+    model: state.model,
+    effort: state.effort,
+  };
 
   const l = normalizeLanguage(state.language);
   const brand = providerName(state.provider);
@@ -305,6 +322,7 @@ function renderState({ skipFocusValue = false } = {}) {
     ? isClaudeQuotaExhausted(state.quota)
     : { exhausted: false, reason: null };
   let gemFallback = null;
+  let reasonText = "";
   let fallbackHint = "";
   if (quotaStatus.exhausted) {
     gemFallback = resolveSelection(catalog, {
@@ -312,7 +330,7 @@ function renderState({ skipFocusValue = false } = {}) {
       model: state.providerDefaults?.gemini?.model,
       effort: state.providerDefaults?.gemini?.effort,
     });
-    const reasonText = quotaStatus.reason === "5h"
+    reasonText = quotaStatus.reason === "5h"
       ? t(l, "reason5h")
       : quotaStatus.reason === "weekly"
         ? t(l, "reasonWeekly")
@@ -330,6 +348,27 @@ function renderState({ skipFocusValue = false } = {}) {
   }
   if (focusInput) focusInput.placeholder = t(l, "focusPlaceholder");
 
+  // 3-provider quick switcher + dynamic status badge
+  const providerIdx = Math.max(0, PROVIDERS.indexOf(state.provider));
+  providerChoicesEl.setAttribute("aria-label", t(l, "reviewerProvider"));
+  providerChoicesEl.style.setProperty("--active-index", String(providerIdx));
+  for (const input of providerInputs) {
+    input.checked = input.value === state.provider;
+  }
+  if (quotaStatus.exhausted && gemFallback) {
+    providerBadgeEl.hidden = false;
+    providerBadgeEl.dataset.kind = "fallback";
+    providerBadgeEl.textContent = t(l, "quotaExhaustedPill", { reason: reasonText });
+  } else if (state.provider === "codex") {
+    providerBadgeEl.hidden = false;
+    providerBadgeEl.dataset.kind = "external";
+    providerBadgeEl.textContent = t(l, "badgeExternal");
+  } else {
+    providerBadgeEl.hidden = true;
+    providerBadgeEl.textContent = "";
+    delete providerBadgeEl.dataset.kind;
+  }
+
   // Dynamic model selector for active provider
   const models = catalog[state.provider];
   const modelIdx = Math.max(0, models.findIndex((m) => m.key === state.model));
@@ -337,25 +376,33 @@ function renderState({ skipFocusValue = false } = {}) {
   choicesEl.style.setProperty("--count", String(Math.max(1, models.length)));
   choicesEl.style.setProperty("--active-index", String(modelIdx));
 
-  const pill = document.createElement("span");
-  pill.className = "choice-pill";
-  pill.setAttribute("aria-hidden", "true");
-  choicesEl.replaceChildren(
-    pill,
-    ...models.map((m) => {
-      const label = document.createElement("label");
-      label.className = "choice";
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "model";
-      input.value = m.key;
-      input.checked = m.key === state.model;
-      const span = document.createElement("span");
-      span.textContent = m.label;
-      label.append(input, span);
-      return label;
-    }),
-  );
+  const modelSig = models.map((m) => `${m.key}:${m.label}`).join("|");
+  if (modelSig !== lastModelSignature) {
+    const pill = document.createElement("span");
+    pill.className = "choice-pill";
+    pill.setAttribute("aria-hidden", "true");
+    choicesEl.replaceChildren(
+      pill,
+      ...models.map((m) => {
+        const label = document.createElement("label");
+        label.className = "choice";
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "model";
+        input.value = m.key;
+        input.checked = m.key === state.model;
+        const span = document.createElement("span");
+        span.textContent = m.label;
+        label.append(input, span);
+        return label;
+      }),
+    );
+    lastModelSignature = modelSig;
+  } else {
+    for (const input of choicesEl.querySelectorAll('input[name="model"]')) {
+      input.checked = input.value === state.model;
+    }
+  }
 
   // Dynamic thinking effort slider
   currentEfforts = resolved.model.efforts;
@@ -412,24 +459,42 @@ function renderState({ skipFocusValue = false } = {}) {
     focusInput.value = state.focus;
   }
   updateFocusUI();
+  if (sheet.matches(":popover-open")) position();
 }
 
-function pushSync(patch, { recordFocus = false } = {}) {
+function pushSync(patch, { recordFocus = false, pureProviderSwitch = false } = {}) {
   Object.assign(state, patch);
   renderState({ skipFocusValue: true });
   try {
     const payload = {
+      provider: state.provider,
       enabled: state.enabled,
-      model: state.model,
-      effort: state.effort,
       focus: state.focus,
     };
+    if (!pureProviderSwitch) {
+      payload.model = state.model;
+      payload.effort = state.effort;
+    }
     if (Object.hasOwn(patch, "focusHistory")) payload.focusHistory = state.focusHistory;
     if (recordFocus) payload._recordFocus = true;
     globalThis.reviewDeskSync?.(JSON.stringify(payload));
   } catch {
     // Ignore sync bridge errors when host is detaching.
   }
+}
+
+function switchProvider(nextProvider) {
+  if (!PROVIDERS.includes(nextProvider) || nextProvider === state.provider) return;
+  state.providerDefaults[state.provider] = { model: state.model, effort: state.effort };
+  const nextResolved = resolveSelection(normalizeCatalog(state.catalog), {
+    provider: nextProvider,
+    model: state.providerDefaults?.[nextProvider]?.model,
+    effort: state.providerDefaults?.[nextProvider]?.effort,
+  });
+  pushSync(
+    { provider: nextProvider, model: nextResolved.modelKey, effort: nextResolved.effortKey },
+    { pureProviderSwitch: true },
+  );
 }
 
 function flushFocus(recordFocus = true) {
@@ -619,7 +684,9 @@ masterSwitch.addEventListener("click", toggleEnabled, options);
 
 form.addEventListener("change", (event) => {
   const target = event.target;
-  if (target?.name === "model" && target.value) {
+  if (target?.name === "provider" && PROVIDERS.includes(target.value)) {
+    switchProvider(target.value);
+  } else if (target?.name === "model" && target.value) {
     pushSync({ model: target.value });
   }
 }, options);

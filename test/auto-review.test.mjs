@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -520,4 +520,53 @@ test("state and PreInvocation hook support 3 providers, partial catalog merges, 
   assert.match(msg, /action="run_cli_review"/);
   assert.match(msg, /req-codex-1-r1/);
   assert.match(msg, /不要启动 Antigravity Swarm/);
+});
+
+test("footer widget exposes 3-provider quick switcher and preserves per-provider presets across pure switches", async (t) => {
+  const widgetBundle = await readFile(new URL("../plugin/dist/footer-widget.js", import.meta.url), "utf8");
+  assert.match(widgetBundle, /provider-choices/);
+  assert.match(widgetBundle, /name="provider"\s+value="claude"/);
+  assert.match(widgetBundle, /name="provider"\s+value="gemini"/);
+  assert.match(widgetBundle, /name="provider"\s+value="codex"/);
+  assert.match(widgetBundle, /provider:\s*state\.provider/);
+
+  const dir = await mkdtemp(join(tmpdir(), "rd-footer-switch-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const statePath = join(dir, "state.json");
+
+  await updateSettings(statePath, {
+    enabled: true,
+    provider: "claude",
+    model: "claude-opus-5-5",
+    effort: "high",
+  });
+
+  // Pure provider switch to Gemini (uses Gemini default, then adjusts to 4 Carbon x Med? -> High)
+  const toGemini = await updateSettings(statePath, { provider: "gemini", enabled: true, focus: "" });
+  assert.equal(toGemini.provider, "gemini");
+  assert.equal(toGemini.model, "gemini-4-neon");
+  assert.equal(toGemini.providerDefaults.claude.model, "claude-opus-5-5");
+
+  await updateSettings(statePath, { provider: "gemini", model: "gemini-4-carbon", effort: "high" });
+
+  // Pure provider switch to Codex GPT, then pick Astra Ultra
+  const toCodex = await updateSettings(statePath, { provider: "codex", enabled: true, focus: "" });
+  assert.equal(toCodex.provider, "codex");
+  assert.equal(toCodex.model, "gpt-6.2-sol");
+  assert.equal(toCodex.effort, "medium");
+
+  await updateSettings(statePath, { provider: "codex", model: "gpt-6.2-astra", effort: "ultra" });
+
+  // Pure provider switch back to Claude restores opus-5-5 high; back to Gemini restores carbon high; back to Codex restores astra ultra
+  const backClaude = await updateSettings(statePath, { provider: "claude" });
+  assert.equal(backClaude.model, "claude-opus-5-5");
+  assert.equal(backClaude.effort, "high");
+
+  const backGemini = await updateSettings(statePath, { provider: "gemini" });
+  assert.equal(backGemini.model, "gemini-4-carbon");
+  assert.equal(backGemini.effort, "high");
+
+  const backCodex = await updateSettings(statePath, { provider: "codex" });
+  assert.equal(backCodex.model, "gpt-6.2-astra");
+  assert.equal(backCodex.effort, "ultra");
 });
