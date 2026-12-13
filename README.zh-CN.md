@@ -1,10 +1,43 @@
 # Review Desk · Antigravity 插件
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [安装步骤](#安装) · [下载插件 ZIP](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
+[![Build and test](https://github.com/liu111111520/antigravity-review-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/liu111111520/antigravity-review-desk/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-0.8.3-blue)
+![Node](https://img.shields.io/badge/node-%E2%89%A522-339933)
+![License](https://img.shields.io/badge/license-MIT-informational)
 
-**Review Desk 是 Antigravity 的自动复审插件，支持 Antigravity 内置 Claude / Gemini 以及外部 Codex 最新 GPT 模型（如 GPT-6.2-Sol / GPT-6.2-Astra）担任独立审查员。** 三个系列各自持久化默认型号与思考强度：Claude / Gemini 通过 Antigravity 原生只读 Swarm 复审（支持 Claude 5h/周额度耗尽自动切 Gemini），Codex GPT 通过本地只读 `codex` CLI 作为外部 Harness 执行审查；且当 Antigravity 中的 Claude/Gemini 或 Codex 中的 GPT 模型后续更新发布时，模型列表都会自动同步跟进。
+[English](README.md) · [简体中文](README.zh-CN.md) · [核心亮点](#核心亮点) · [安装步骤](#安装) · [量化对比](#量化效果对比关闭复审-vs-gemini-4-carbon-high-vs-claude-opus-55-high) · [下载插件 ZIP](https://github.com/liu111111520/antigravity-review-desk/releases/latest/download/review-desk.zip)
 
-![Review Desk 操作动图：开启自动复审，在设置中从 Claude 切到 Gemini，然后选择 Gemini Hydrogen、调整思考强度并填写重点](docs/media/review-desk-demo.gif)
+**在 Antigravity 对话输入框底栏一键切换 Claude、Gemini 或外部 Codex GPT 担任独立审查员。** 无需更改主模型，也无需频繁打开设置页——三大系列各自独立记忆默认型号与思考强度：Claude / Gemini 通过 Antigravity 原生只读 **Swarm** 复审（支持 Claude 5h/周额度耗尽自动切 Gemini），外部 GPT 通过本地只读 **Codex CLI** 执行多轮闭环复审。
+
+![Review Desk v0.8.3 交互演示：在底栏开启自动复审，切换 Claude、Gemini 与外部 GPT 品牌页签、调节 6.2 Astra XHigh 并填写审查重点](docs/media/review-desk-demo.gif)
+
+## 核心亮点
+
+- **底栏三品牌快速切换**：点开输入框底栏弹层，即可通过带独立品牌图标与高亮下划线的页签秒切 **Claude / Gemini / GPT**，下方联动呈现品牌染色模型胶囊，无需跳出对话。
+- **独立预设自动记忆**：切换系列时自动恢复该系列上次使用的默认型号与思考强度（支持最高 `Ultra`）。
+- **双 Harness 只读隔离**：Claude / Gemini 走 Antigravity 原生只读 Swarm 审查；GPT 走本地只读 `codex exec -s read-only` 外部 CLI，禁止 Swarm 冒充 GPT 模型。
+- **Claude 额度耗尽自动降级**：检测到 Claude 5h 或每周额度耗尽（`0%` / `429`）时自动切换至你预设的 Gemini 审查方案，并在界面高亮提示降级来源。
+- **全模型列表自动同步**：通过 `agy models` 与 `codex debug models`（及 `~/.codex/models_cache*.json` 兜底）实时并发刷新，自动跟踪官方新发布的 Claude / Gemini 与最新一代 GPT 模型。
+- **自动协商轮数 & 常用重点胶囊**：默认支持主模型主导的 **自动协商**（也可设为 `1–8` 轮上限），并将简短审查重点自动沉淀为可点击复用标签。
+- **中英文双语界面**：全新安装默认英文，可在设置内一键切换为 **简体中文**，底栏胶囊、弹层与侧栏全量同步。
+
+## 审查引擎与模型支持
+
+| 审查系列 | 品牌图标与主题色 | 执行后端 | 模型自动同步来源 | 支持思考强度 |
+| --- | --- | --- | --- | --- |
+| **Claude** | 陶土橙放射星芒 | Antigravity 原生只读 Swarm | `agy models`（自动过滤 Orchestrator） | `低` · `中` · `高` |
+| **Gemini** | 天蓝色四角星标 | Antigravity 原生只读 Swarm | `agy models`（自动过滤 Orchestrator） | `低` · `中` · `高` · `超高` |
+| **GPT (Codex)** | 翡翠绿六瓣花结 | 外部只读 `codex` CLI | `codex debug models` / `~/.codex/models_cache*.json`（自动锁定最新可见 GPT 代次） | `低` · `中` · `高` · `超高` · `最高` · `极致` |
+
+## 界面预览
+
+**深色主题（English）—— 外部 Codex `GPT-6.2-Astra`（`XHigh · Max`），显示翡翠绿六瓣图标、`Codex CLI` 标识与同步的侧栏设置：**
+
+![Review Desk v0.8.3 深色英文界面：底栏 GPT 复审胶囊、三品牌页签与 6.2 Astra 超高推演滑块及同步侧栏](docs/media/review-desk-en.png)
+
+**浅色主题（简体中文）—— 原生 Swarm `Claude Opus 5.5`（`高`），显示陶土橙星芒图标、三品牌页签与常用中文重点胶囊：**
+
+![Review Desk v0.8.3 浅色简体中文界面：底栏 Claude 复审、陶土橙图标、Opus 5.5 选型、重点复用胶囊与侧栏设置](docs/media/review-desk-zh.png)
 
 ## 安装
 
@@ -56,16 +89,10 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 
 ## 使用
 
-1. 在 **Review Desk → 设置** 选择 **简体中文**或 **English**，选择主审系列（**Claude**、**Gemini** 或 **Codex**），并分别为 **Claude 默认审阅**、**Gemini 默认审阅** 和 **Codex · GPT 默认审阅** 预设型号与思考强度（GPT 最新代次如 `6.2 Sol` / `6.2 Astra` 支持 `Low` 至 `Ultra`）。建议保持开启 **Claude 额度耗尽自动切 Gemini**，协商轮数可选 **自动**（默认，主模型主导按需协商）或 **1–8 轮**。
-2. **双 Harness 模型自动更新**：Antigravity 模型列表（Claude / Gemini，源自 `agy models`）与 Codex 最新代次 GPT 模型列表（源自 `codex debug models` 与 `~/.codex/models_cache*.json`，自动过滤只保留最新可见 GPT 代次）会在 Sidecar 启动、桌面重连、每 6 小时、设置页打开检测到过期或点击 **↻** 时自动并发刷新——后续无论 Antigravity 更新 Claude/Gemini 还是 Codex 推出新一代 GPT，都会自动同步。
-3. 开启 **自动复审**，按需填写审查重点，然后用原来的输入框发送任务。Claude / Gemini 通过原生 Swarm 复审；选择 Codex GPT 时通过本地只读 `codex exec` 外部 Harness 执行多轮闭环复审。
-4. 在同一对话查看建议与最终结论。双方对最新版达成一致、达到轮数上限或需要你决定时，主模型会结束复审；**Swarm → Members** 可核对 Claude/Gemini 实际模型，Codex CLI 来源会在结果报告中标明。
-
-桌面模式使用当前 Antigravity 登录账号的模型与额度。只想手动审一次时，在任务侧栏切换到 **单次审查**。[Antigravity Swarm 文档](https://antigravity.google/docs/swarm)
-
-![简体中文设置和底栏：Claude 与 Gemini 可切换，当前选择 Claude Sonnet 并填写了审查重点](docs/media/review-desk-zh.png)
-
-上方动图和界面截图使用发布版 Review Desk 控件，任务文字为演示数据。
+1. **底栏快捷操控**：点击底栏入口开关 **自动复审**，在三品牌页签间直接切换 **Claude**、**Gemini** 与 **GPT**，点选模型胶囊、滑动思考强度（`低`–`极致`）并输入或点选常用审查重点。
+2. **侧栏全局默认与降级配置**：在 **Review Desk → 设置** 可切换 **English / 简体中文**，分别预置三个系列的默认型号、开启 **Claude 额度耗尽自动切 Gemini**，并选择 **自动**（默认，主模型主导按需协商）或 **1–8 轮**。
+3. **双 Harness 模型自动更新**：Antigravity 模型列表（`agy models`）与 Codex 最新可见代次 GPT（`codex debug models` / `~/.codex/models_cache*.json`）会在 Sidecar 启动、桌面重连、每 6 小时、设置页检测到过期或点击 **↻** 时自动刷新。
+4. **对话内闭环复审**：审查建议与共识结论直接输出在当前对话；**Swarm → Members** 可核验 Claude / Gemini 实际执行模型，外部 Codex CLI 结果与 **单次审查** 均会标明外部来源。[Antigravity Swarm 文档](https://antigravity.google/docs/swarm)
 
 ## 量化效果对比：关闭复审 vs Gemini 4 Carbon (High) vs Claude Opus 5.5 (High)
 
@@ -88,7 +115,7 @@ open -a Antigravity --args --remote-debugging-port=0 --remote-debugging-address=
 
 ## 真实 Antigravity 复审日志
 
-这是 Review Desk 当时开发双语界面、Claude／Gemini 审查员切换和实时模型列表的真实 Antigravity 主对话原图。
+这是 Review Desk 早期开发双语界面、Claude／Gemini 审查员切换和实时模型列表的真实 Antigravity 主对话原图。
 
 1. Gemini 启动只读审查员 **Claude Sonnet 5.5 Medium**。
 2. Claude 首轮给出通过结论，同时提出三项优化建议。
