@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { parseAgyResult } from "../src/agy.mjs";
+import { authEnvironment, parseAgyResult } from "../src/agy.mjs";
 import { fetchCodexModels, parseCodexResult, runCodexReview } from "../src/codex.mjs";
 import { updateSettings } from "../src/footer/state.mjs";
 import { buildDispatchMessage, reviewModel } from "../src/review.mjs";
@@ -520,4 +520,27 @@ test("Codex adapter handles spaces in .cmd/script path and large debug models st
     evidence: "export const ok = 1;",
   });
   assert.equal(out.verdict, "APPROVE");
+});
+
+test("authEnvironment strips external API keys and disables agy CLI auto-update", (t) => {
+  const keys = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "AGY_CLI_DISABLE_AUTO_UPDATE"];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  t.after(() => {
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  process.env.GEMINI_API_KEY = "test-gemini";
+  process.env.GOOGLE_API_KEY = "test-google";
+  delete process.env.AGY_CLI_DISABLE_AUTO_UPDATE;
+  const envUnset = authEnvironment();
+  assert.equal(envUnset.GEMINI_API_KEY, undefined);
+  assert.equal(envUnset.GOOGLE_API_KEY, undefined);
+  assert.equal(envUnset.AGY_CLI_DISABLE_AUTO_UPDATE, "true");
+
+  process.env.AGY_CLI_DISABLE_AUTO_UPDATE = "1";
+  const envLegacy = authEnvironment();
+  assert.equal(envLegacy.AGY_CLI_DISABLE_AUTO_UPDATE, "true");
 });

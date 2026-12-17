@@ -65,6 +65,8 @@ export function authEnvironment() {
   ]) {
     delete env[key];
   }
+  // Prevent agy.exe from spawning detached `--bg-updater` consoles that flash Windows Terminal every ~15 minutes.
+  env.AGY_CLI_DISABLE_AUTO_UPDATE = "true";
   return env;
 }
 
